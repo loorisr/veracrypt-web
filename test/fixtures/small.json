@@ -1,0 +1,22 @@
+{
+ "Lisez-moi.txt": {
+  "size": 72,
+  "sha256": "aa930c421a6848090177ebbd24f9202464eb216afea9f1835afcbe8b0066c145"
+ },
+ "gros.bin": {
+  "size": 150000,
+  "sha256": "562714fa0ecabaa8567b1092517b178f3d6d4d1fa98c50dd8e0d6f1fb41007a1"
+ },
+ "images/dégradé.png": {
+  "size": 105931,
+  "sha256": "ee6ca6b06fcc241e2cc788cc6a16c0f946ebf583fc9f352e015bdb19f7d4f867"
+ },
+ "documents/notice.pdf": {
+  "size": 591,
+  "sha256": "80cf6375e105db5106a9ab3acd54e119b64a4f28a6c3b39d5925676df46d526f"
+ },
+ "documents/ancien.txt": {
+  "size": 41,
+  "sha256": "8a9df11c14df77976f0f8ef3752adf57dcf5f8943f665d6bc6ee03b242dd5a70"
+ }
+}

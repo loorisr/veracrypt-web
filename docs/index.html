@@ -1,0 +1,2150 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-nbcrR3yOuHbmic8KfllyqEnO1g71BsWG3ca0yvqmjPc=' 'wasm-unsafe-eval'; style-src 'sha256-ZfhRLfC2kcsxUECfRUoe0odzOcZy/tCZNG3WZEWN2T0='; worker-src blob:; img-src blob: data:; frame-src blob:; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="color-scheme" content="light dark">
+<title>Ouvrir un conteneur VeraCrypt</title>
+<link rel="icon" href="data:,">
+<style>:root {
+  color-scheme: light dark;
+  --ground: light-dark(#f4f6f5, #14191a);
+  --surface: light-dark(#ffffff, #1c2324);
+  --line: light-dark(#d5dcda, #333d3e);
+  --text: light-dark(#17201f, #e4eae8);
+  --muted: light-dark(#56635f, #9aa8a4);
+  --accent: light-dark(#0c6157, #6cc5b5);
+  --on-accent: light-dark(#ffffff, #0d1c1a);
+  --hover: light-dark(#eaf0ee, #253031);
+  --error: light-dark(#a32020, #f19a8f);
+  --error-ground: light-dark(#fbecea, #3a2220);
+  --notice-ground: light-dark(#fbf3dc, #37301c);
+  --radius: 6px;
+  font: 16px/1.5 system-ui, sans-serif;
+}
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+
+body {
+  margin: 0;
+  background: var(--ground);
+  color: var(--text);
+}
+
+h1, h2, p, ul { margin: 0; }
+h1 { font-size: 1.5rem; line-height: 1.25; font-weight: 650; text-wrap: balance; }
+h2 { font-size: 1rem; font-weight: 650; }
+
+button, input, select { font: inherit; color: inherit; }
+
+button {
+  padding: .45rem .9rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  cursor: pointer;
+}
+button:hover { background: var(--hover); }
+button:disabled { opacity: .55; cursor: default; }
+button.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
+button.primary:hover { filter: brightness(1.1); }
+button.quiet { border-color: transparent; background: none; color: var(--accent); }
+button.quiet:hover { background: var(--hover); }
+
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+input[type=text], input[type=password], select {
+  width: 100%;
+  padding: .5rem .65rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+progress { width: 100%; height: .5rem; accent-color: var(--accent); }
+
+.error, .notice { padding: .65rem .8rem; border-radius: var(--radius); }
+.error { background: var(--error-ground); color: var(--error); }
+.notice { background: var(--notice-ground); }
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
+/* Ouverture */
+
+#unlock {
+  max-width: 34rem;
+  margin: 0 auto;
+  padding: clamp(1.5rem, 7vh, 4.5rem) 1.25rem 3rem;
+}
+.lead { margin-top: .5rem; color: var(--muted); }
+
+form { display: grid; gap: 1.1rem; margin-top: 1.75rem; }
+.field { display: grid; gap: .3rem; }
+.field > label { font-weight: 550; }
+
+.drop {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: .1rem;
+  padding: 1.6rem 1rem;
+  border: 1.5px dashed color-mix(in srgb, var(--muted) 60%, transparent);
+  border-radius: var(--radius);
+  background: var(--surface);
+  text-align: center;
+  cursor: pointer;
+}
+.drop span { font-weight: 600; overflow-wrap: anywhere; }
+.drop small { color: var(--muted); font-size: .9rem; }
+.drop input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.drop:hover, .drop.over { border-color: var(--accent); background: var(--hover); }
+.drop:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+.drop.chosen { border-style: solid; border-color: var(--accent); }
+
+.password { display: flex; gap: .4rem; }
+
+details { border: 1px solid var(--line); border-radius: var(--radius); }
+summary { padding: .55rem .8rem; cursor: pointer; }
+details[open] { padding-bottom: .9rem; }
+details > :not(summary) { margin: .5rem .8rem 0; }
+.check { display: flex; gap: .55rem; align-items: baseline; }
+
+.actions { display: flex; gap: .6rem; }
+.actions .primary { flex: 1; padding-block: .6rem; }
+#unlock-progress { display: grid; gap: .35rem; color: var(--muted); }
+
+.notes { display: grid; gap: .6rem; margin-top: 2.5rem; padding-top: 1.5rem; border-top: 1px solid var(--line); color: var(--muted); font-size: .925rem; }
+.notes h2 { color: var(--text); font-size: .925rem; }
+.notes p + h2, .notes ul + h2 { margin-top: .6rem; }
+.notes ul { display: grid; gap: .3rem; padding-left: 1.1rem; }
+
+/* Explorateur */
+
+#explorer { max-width: 64rem; margin: 0 auto; padding: 1.25rem 1.25rem 6rem; }
+.bar { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; padding-bottom: 1rem; border-bottom: 1px solid var(--line); }
+.volume { flex: 1 1 16rem; min-width: 0; }
+.volume h1 { font-size: 1.2rem; overflow-wrap: anywhere; }
+.volume p { color: var(--muted); font-size: .925rem; }
+#explorer .notice { margin-top: 1rem; }
+
+.path { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .6rem; margin: 1rem 0 .6rem; }
+#breadcrumb { display: flex; flex-wrap: wrap; align-items: center; margin-left: -.5rem; }
+#breadcrumb button { padding: .2rem .5rem; overflow-wrap: anywhere; text-align: left; }
+#breadcrumb [aria-current] { padding: .2rem .5rem; font-weight: 600; overflow-wrap: anywhere; }
+#breadcrumb .separator { color: var(--muted); }
+
+table { width: 100%; border-collapse: collapse; background: var(--surface); border: 1px solid var(--line); }
+th, td { padding: 0 .6rem; border-bottom: 1px solid var(--line); text-align: left; font-weight: inherit; }
+tbody tr:last-child td { border-bottom: 0; }
+tbody tr:hover { background: var(--hover); }
+th button { padding: .45rem 0; border: 0; background: none; color: var(--muted); font-size: .875rem; }
+th button:hover { background: none; color: var(--text); }
+th[aria-sort] button { color: var(--text); font-weight: 600; }
+th[aria-sort=ascending] button::after { content: ' ↑'; }
+th[aria-sort=descending] button::after { content: ' ↓'; }
+.size, .date { width: 1%; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.size { text-align: right; }
+td.size, td.date { color: var(--muted); }
+.action { width: 1%; padding-left: 0; }
+
+.entry { display: flex; align-items: center; gap: .6rem; width: 100%; min-height: 2.6rem; padding: .3rem 0; border: 0; background: none; text-align: left; overflow-wrap: anywhere; }
+.entry:hover { background: none; }
+.entry svg { flex: none; width: 1.25rem; height: 1.25rem; color: var(--muted); }
+.folder .entry svg { fill: var(--accent); }
+.folder .entry { font-weight: 550; }
+.hidden-entry .entry { opacity: .6; }
+.action button { display: grid; place-items: center; width: 2.4rem; height: 2.4rem; padding: 0; }
+.action svg { width: 1.2rem; height: 1.2rem; }
+.empty { padding: 2rem; color: var(--muted); text-align: center; }
+
+#transfer {
+  position: fixed;
+  inset: auto 1rem 1rem;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: .2rem .8rem;
+  align-items: center;
+  max-width: 34rem;
+  margin: 0 auto;
+  padding: .7rem .9rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: 0 6px 24px rgb(0 0 0 / .18);
+}
+#transfer span { overflow-wrap: anywhere; }
+#transfer progress { grid-row: 2; }
+#transfer button { grid-row: 1 / 3; grid-column: 2; }
+
+/* Aperçu */
+
+#preview {
+  width: min(60rem, 100vw - 2rem);
+  height: min(52rem, 100dvh - 2rem);
+  max-width: none;
+  max-height: none;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+}
+#preview[open] { display: flex; flex-direction: column; }
+#preview::backdrop { background: rgb(0 0 0 / .5); }
+#preview header { display: flex; align-items: center; gap: .5rem; padding: .6rem .8rem; border-bottom: 1px solid var(--line); }
+#preview h2 { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+#preview-content { flex: 1; min-height: 0; display: grid; }
+#preview-content > * { min-width: 0; min-height: 0; }
+.preview-text { display: flex; flex-direction: column; }
+.preview-text p { padding: .5rem 1rem; color: var(--muted); border-bottom: 1px solid var(--line); }
+.preview-text pre { flex: 1; margin: 0; padding: 1rem; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font: .9rem/1.5 ui-monospace, monospace; }
+.preview-image { display: grid; place-items: center; padding: 1rem; overflow: auto; }
+.preview-image img { max-width: 100%; max-height: 100%; min-height: 0; object-fit: contain; }
+.preview-pdf { width: 100%; height: 100%; border: 0; }
+.preview-message { display: grid; place-items: center; padding: 2rem; color: var(--muted); text-align: center; }
+
+@media (max-width: 40rem) {
+  .date { display: none; }
+  #explorer { padding-inline: .75rem; }
+}
+</style>
+</head>
+<body>
+<svg hidden>
+  <symbol id="icon-folder" viewBox="0 0 20 20"><path d="M2 5.5A1.5 1.5 0 0 1 3.5 4h4l2 2h7A1.5 1.5 0 0 1 18 7.5v7a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 2 14.5z"/></symbol>
+  <symbol id="icon-file" viewBox="0 0 20 20"><path d="M5 2.75h6.5L15.5 7v9.75a.5.5 0 0 1-.5.5H5a.5.5 0 0 1-.5-.5V3.25a.5.5 0 0 1 .5-.5z M11.25 3v4.25h4" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></symbol>
+  <symbol id="icon-download" viewBox="0 0 20 20"><path d="M10 3v9.5M6 9l4 4 4-4M4 16.5h12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+</svg>
+
+<main id="unlock">
+  <h1>Ouvrir un conteneur VeraCrypt</h1>
+  <p class="lead">Le conteneur est lu et déchiffré dans cette page, sans jamais être modifié ni envoyé sur Internet.</p>
+
+  <form id="unlock-form" novalidate>
+    <label class="drop" id="drop" for="container">
+      <span id="container-name">Choisir un conteneur</span>
+      <small id="container-hint">ou le déposer ici</small>
+      <input type="file" id="container">
+    </label>
+
+    <div class="field">
+      <label for="password">Mot de passe</label>
+      <div class="password">
+        <input type="password" id="password" autocomplete="off" autocapitalize="off" spellcheck="false">
+        <button type="button" class="quiet" id="reveal" aria-pressed="false">Afficher</button>
+      </div>
+    </div>
+
+    <details>
+      <summary>Options</summary>
+      <div class="field">
+        <label for="kdf">Dérivation de clé</label>
+        <select id="kdf">
+          <option value="">Détection automatique</option>
+          <option value="SHA-512">SHA-512</option>
+          <option value="Argon2id">Argon2id</option>
+          <option value="SHA-256">SHA-256</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="pim">PIM</label>
+        <input type="text" id="pim" inputmode="numeric" autocomplete="off" placeholder="Valeur par défaut">
+      </div>
+      <div class="field">
+        <label for="keyfiles">Fichiers-clés</label>
+        <input type="file" id="keyfiles" multiple>
+      </div>
+      <label class="check"><input type="checkbox" id="backup"> Utiliser l’en-tête de secours, si l’en-tête principal est endommagé</label>
+    </details>
+
+    <p class="error" id="unlock-error" role="alert" hidden></p>
+    <div class="actions">
+      <button type="submit" class="primary" id="submit">Ouvrir</button>
+      <button type="button" id="cancel" hidden>Annuler</button>
+    </div>
+    <div id="unlock-progress" role="status" hidden>
+      <span id="unlock-step"></span>
+      <progress id="unlock-bar" max="1"></progress>
+    </div>
+  </form>
+
+  <section class="notes">
+    <h2>Volumes pris en charge</h2>
+    <ul>
+      <li>Conteneurs chiffrés avec AES seul, volumes cachés compris.</li>
+      <li>Dérivation SHA-512, SHA-256 ou Argon2id. Avec Argon2id, prévoyez quelques secondes et au moins 416&nbsp;Mio de mémoire libre.</li>
+      <li>Systèmes de fichiers FAT et exFAT. Pour les autres, vous pouvez exporter l’image déchiffrée.</li>
+    </ul>
+    <h2>À savoir</h2>
+    <p>Les fichiers que vous téléchargez sont enregistrés en clair. Un navigateur ne garantit pas l’effacement des clés en mémoire : sur un ordinateur partagé, fermez-le après usage.</p>
+    <p>Projet indépendant, sans lien avec les auteurs de VeraCrypt.</p>
+  </section>
+</main>
+
+<main id="explorer" hidden>
+  <header class="bar">
+    <div class="volume">
+      <h1 id="volume-name"></h1>
+      <p id="volume-summary"></p>
+    </div>
+    <button type="button" id="export">Exporter l’image</button>
+    <button type="button" class="primary" id="lock">Verrouiller</button>
+  </header>
+  <p class="notice" id="volume-warning" hidden></p>
+
+  <section id="browser">
+    <div class="path">
+      <nav id="breadcrumb" aria-label="Dossier actuel"></nav>
+      <button type="button" id="download-folder">Télécharger ce dossier (ZIP)</button>
+    </div>
+    <table>
+      <thead>
+        <tr>
+          <th scope="col" data-sort="name"><button type="button">Nom</button></th>
+          <th scope="col" data-sort="size" class="size"><button type="button">Taille</button></th>
+          <th scope="col" data-sort="modified" class="date"><button type="button">Modifié le</button></th>
+          <th scope="col" class="action"><span class="visually-hidden">Télécharger</span></th>
+        </tr>
+      </thead>
+      <tbody id="entries"></tbody>
+    </table>
+    <p class="empty" id="empty" hidden>Ce dossier est vide.</p>
+    <p class="error" id="folder-error" role="alert" hidden></p>
+  </section>
+</main>
+
+<div id="transfer" role="status" hidden>
+  <span id="transfer-label"></span>
+  <progress id="transfer-bar" max="1"></progress>
+  <button type="button" class="quiet" id="transfer-cancel">Annuler</button>
+</div>
+
+<dialog id="preview" aria-labelledby="preview-name">
+  <header>
+    <h2 id="preview-name"></h2>
+    <button type="button" id="preview-download">Télécharger</button>
+    <button type="button" class="quiet" id="preview-close">Fermer</button>
+  </header>
+  <div id="preview-content"></div>
+</dialog>
+
+<noscript><p class="error">Cette page a besoin de JavaScript pour déchiffrer le conteneur.</p></noscript>
+<script type="text/plain" id="worker-source">"use strict";
+(() => {
+  var __toBinary = Uint8Array.fromBase64 || /* @__PURE__ */ (() => {
+    var table = new Uint8Array(128);
+    for (var i = 0; i < 64; i++) table[i < 26 ? i + 65 : i < 52 ? i + 71 : i < 62 ? i - 4 : i * 4 - 205] = i;
+    return (base64) => {
+      var n = base64.length, bytes = new Uint8Array((n - (base64[n - 1] == "=") - (base64[n - 2] == "=")) * 3 / 4 | 0);
+      for (var i2 = 0, j = 0; i2 < n; ) {
+        var c0 = table[base64.charCodeAt(i2++)], c1 = table[base64.charCodeAt(i2++)];
+        var c2 = table[base64.charCodeAt(i2++)], c3 = table[base64.charCodeAt(i2++)];
+        bytes[j++] = c0 << 2 | c1 >> 4;
+        bytes[j++] = c1 << 4 | c2 >> 2;
+        bytes[j++] = c2 << 6 | c3;
+      }
+      return bytes;
+    };
+  })();
+
+  // build/argon2id.wasm
+  var argon2id_default = __toBinary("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AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQYAQC0AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEHAEAuAAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEHAEQuAAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEHAEguAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEHAIgtAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABBgCMLSAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABB0CMLgAgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEHQKwuACAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQdAzC4AIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABB0DsLgAgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEHQwwALgAgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEHQywALQAjJvPNn5glqO6fKhIWuZ7sr+JT+cvNuPPE2HV869U+l0YLmrX9SDlEfbD4rjGgFm2u9Qfur2YMfeSF+ExnN4FsAQZDMAAugAQABAgMEBQYHCAkKCwwNDg8OCgQICQ8NBgEMAAILBwUDCwgMAAUCDw0KDgMGBwEJBAcJAwENDAsOAgYFCgQADwgJAAUHAgQKDw4BCwwGCAMNAgwGCgALCAMEDQcFDw4BCQwFAQ8ODQQKAAcGAwkCCAsNCwcODAEDCQUADwQIBgIKBg8OCQsDAAgMAg0HAQQKBQoCCAQHBgEFDwsJDgMMDQA=");
+
+  // src/core/errors.ts
+  var ContainerError = class extends Error {
+    code;
+    constructor(code, message) {
+      super(message);
+      this.name = "ContainerError";
+      this.code = code;
+    }
+  };
+
+  // src/core/argon2.ts
+  var PAGE = 65536;
+  var SLICES = 4;
+  var Argon2id = class {
+    #wasm;
+    #instance = null;
+    constructor(wasm) {
+      this.#wasm = wasm;
+    }
+    async derive(password, salt, params, tagLength, onProgress) {
+      if (password.length + salt.length > 1024 || tagLength > 1024 || params.memoryKiB < 8) {
+        throw new RangeError("Paramètres Argon2id hors limites");
+      }
+      const { memory, exports: argon2 } = await this.#prepare(1 + Math.ceil(params.memoryKiB / 64));
+      const io = argon2.ioPointer();
+      const bytes = new Uint8Array(memory.buffer, 0, PAGE);
+      bytes.set(password, io);
+      bytes.set(salt, io + password.length);
+      argon2.init(password.length, salt.length, params.memoryKiB, params.iterations, tagLength);
+      for (let pass = 0; pass < params.iterations; pass++) {
+        for (let slice = 0; slice < SLICES; slice++) {
+          argon2.fillSlice(pass, slice);
+          onProgress?.((pass * SLICES + slice + 1) / (params.iterations * SLICES));
+        }
+      }
+      argon2.finalize(tagLength);
+      return bytes.slice(io, io + tagLength);
+    }
+    release() {
+      this.#instance = null;
+    }
+    async #prepare(pages) {
+      if (this.#instance && this.#instance.memory.buffer.byteLength >= pages * PAGE) return this.#instance;
+      this.#instance = null;
+      let memory;
+      try {
+        memory = new WebAssembly.Memory({ initial: pages });
+      } catch {
+        throw new ContainerError(
+          "invalid-option",
+          `Argon2id demande ${Math.round(pages / 16)} Mio de mémoire, que ce navigateur refuse d’allouer. Fermez des onglets ou essayez sur un ordinateur.`
+        );
+      }
+      const { instance } = await WebAssembly.instantiate(this.#wasm, { env: { memory } });
+      this.#instance = { memory, exports: instance.exports };
+      return this.#instance;
+    }
+  };
+
+  // src/core/source.ts
+  var PAGE_SIZE = 65536;
+  var MAX_PAGES = 256;
+  var CachedSource = class {
+    size;
+    #source;
+    #pages = /* @__PURE__ */ new Map();
+    constructor(source) {
+      this.#source = source;
+      this.size = source.size;
+    }
+    async read(offset, length) {
+      checkRange(this, offset, length);
+      const out = new Uint8Array(length);
+      let done = 0;
+      while (done < length) {
+        const position = offset + done;
+        const index = Math.floor(position / PAGE_SIZE);
+        const page = await this.#page(index);
+        const start = position - index * PAGE_SIZE;
+        const part = page.subarray(start, start + length - done);
+        out.set(part, done);
+        done += part.length;
+      }
+      return out;
+    }
+    #page(index) {
+      let page = this.#pages.get(index);
+      if (page) {
+        this.#pages.delete(index);
+      } else {
+        const start = index * PAGE_SIZE;
+        page = this.#source.read(start, Math.min(PAGE_SIZE, this.size - start));
+        page.catch(() => this.#pages.delete(index));
+        if (this.#pages.size >= MAX_PAGES) this.#pages.delete(this.#pages.keys().next().value);
+      }
+      this.#pages.set(index, page);
+      return page;
+    }
+  };
+  function checkRange(source, offset, length) {
+    if (offset < 0 || length < 0 || offset + length > source.size) {
+      throw new RangeError(`Lecture hors limites : ${offset} + ${length} > ${source.size}`);
+    }
+  }
+
+  // src/core/fs/clusters.ts
+  var FAT_WINDOW = 65536;
+  var MAX_DIRECTORY_SIZE = 256 * 1024 * 1024;
+  var ClusterReader = class {
+    /** Lectures en cache, pour les structures du système de fichiers. */
+    metadata;
+    #source;
+    #layout;
+    #extents = /* @__PURE__ */ new WeakMap();
+    constructor(source, layout) {
+      this.#source = source;
+      this.#layout = layout;
+      this.metadata = new CachedSource(source);
+      const heapEnd = layout.heapOffset + layout.clusterCount * layout.clusterSize;
+      if (heapEnd > source.size || layout.fatOffset + fatTableSize(layout) > source.size) {
+        throw corrupt("le système de fichiers dépasse la taille du volume");
+      }
+    }
+    async readFile(file, offset, length) {
+      if (offset < 0 || length < 0 || offset + length > file.size) throw new RangeError("Lecture hors du fichier");
+      const out = new Uint8Array(length);
+      const end = Math.min(offset + length, file.validSize);
+      if (end <= offset) return out;
+      let extents = this.#extents.get(file);
+      if (!extents) {
+        extents = this.#resolve(file, file.validSize);
+        this.#extents.set(file, extents);
+      }
+      const list = await extents;
+      let index = findExtent(list, offset);
+      for (let position = offset; position < end; index++) {
+        const extent = list[index];
+        const skip = position - extent.fileOffset;
+        const count = Math.min(extent.length - skip, end - position);
+        const data = await this.#source.read(extent.volumeOffset + skip, count);
+        if (count === length) return data;
+        out.set(data, position - offset);
+        position += count;
+      }
+      return out;
+    }
+    /** Parcourt un répertoire cluster par cluster ; `size` est `null` quand elle n'est pas connue (FAT). */
+    async *readDirectory(directory, size) {
+      for (const extent of await this.#resolve(directory, size)) {
+        for (let done = 0; done < extent.length; done += this.#layout.clusterSize) {
+          yield this.metadata.read(extent.volumeOffset + done, this.#layout.clusterSize);
+        }
+      }
+    }
+    async #resolve(node, size) {
+      const { clusterSize, clusterCount, heapOffset } = this.#layout;
+      const maximum = size ?? Math.min(MAX_DIRECTORY_SIZE, clusterCount * clusterSize);
+      const needed = Math.ceil(maximum / clusterSize);
+      const extents = [];
+      if (needed === 0) return extents;
+      if (needed > clusterCount) throw corrupt(`« ${node.name} » dépasse la taille du volume`);
+      const nextCluster = node.contiguous ? null : this.#fatReader();
+      let cluster = node.firstCluster;
+      for (let i = 0; i < needed; i++) {
+        if (cluster < 2 || cluster >= clusterCount + 2) throw corrupt(`« ${node.name} » pointe hors du volume`);
+        const volumeOffset = heapOffset + (cluster - 2) * clusterSize;
+        const previous = extents.at(-1);
+        if (previous && previous.volumeOffset + previous.length === volumeOffset) {
+          previous.length += clusterSize;
+        } else {
+          extents.push({ fileOffset: i * clusterSize, volumeOffset, length: clusterSize });
+        }
+        if (i === needed - 1) {
+          if (size === null && nextCluster && await nextCluster(cluster) !== null) throw corrupt(`chaîne sans fin pour « ${node.name} »`);
+          break;
+        }
+        if (!nextCluster) {
+          cluster++;
+          continue;
+        }
+        const following = await nextCluster(cluster);
+        if (following === null) {
+          if (size !== null) throw corrupt(`« ${node.name} » est incomplet`);
+          break;
+        }
+        cluster = following;
+      }
+      return extents;
+    }
+    /** Lecteur séquentiel de la FAT, par fenêtres, pour ne pas faire un appel par cluster. */
+    #fatReader() {
+      const { fatOffset, fatBits, fatMask } = this.#layout;
+      const fatSize = fatTableSize(this.#layout);
+      const endOfChain = (fatMask & ~7) >>> 0;
+      const bad = endOfChain - 1 >>> 0;
+      let windowStart = -1;
+      let view = new DataView(new ArrayBuffer(0));
+      return async (cluster) => {
+        const position = Math.floor(cluster * fatBits / 8);
+        const start = Math.floor(position / FAT_WINDOW) * FAT_WINDOW;
+        if (start !== windowStart) {
+          const data = await this.metadata.read(fatOffset + start, Math.min(FAT_WINDOW, fatSize - start));
+          view = new DataView(data.buffer);
+          windowStart = start;
+        }
+        const local = position - start;
+        let value;
+        if (fatBits === 32) value = view.getUint32(local, true) & fatMask;
+        else if (fatBits === 16) value = view.getUint16(local, true);
+        else value = (cluster & 1 ? view.getUint16(local, true) >>> 4 : view.getUint16(local, true)) & 4095;
+        value >>>= 0;
+        if (value >= endOfChain) return null;
+        if (value < 2 || value === bad) throw corrupt("chaîne de clusters invalide");
+        return value;
+      };
+    }
+  };
+  function fatTableSize({ clusterCount, fatBits }) {
+    return Math.ceil((clusterCount + 2) * fatBits / 8);
+  }
+  function findExtent(extents, offset) {
+    let low = 0;
+    let high = extents.length - 1;
+    while (low < high) {
+      const middle = low + high + 1 >> 1;
+      if (extents[middle].fileOffset <= offset) low = middle;
+      else high = middle - 1;
+    }
+    return low;
+  }
+  function corrupt(detail) {
+    return new ContainerError("corrupt-fs", `Système de fichiers endommagé : ${detail}.`);
+  }
+
+  // src/core/fs/types.ts
+  function safeName(name) {
+    const cleaned = name.replace(/[\u0000-\u001f\u007f/\\]/g, "_");
+    return cleaned === "" || cleaned === "." || cleaned === ".." ? "_" : cleaned;
+  }
+
+  // src/core/fs/exfat.ts
+  var ENTRY_SIZE = 32;
+  var TYPE_LABEL = 131;
+  var TYPE_FILE = 133;
+  var TYPE_STREAM = 192;
+  var TYPE_NAME = 193;
+  var ATTR_HIDDEN = 2;
+  var ATTR_SYSTEM = 4;
+  var ATTR_DIRECTORY = 16;
+  var FLAG_NO_FAT_CHAIN = 2;
+  var ExFatFileSystem = class _ExFatFileSystem {
+    type = "exFAT";
+    label;
+    root;
+    #clusters;
+    constructor(label, root, clusters) {
+      this.label = label;
+      this.root = root;
+      this.#clusters = clusters;
+    }
+    /** Renvoie `null` si le secteur d'amorçage n'est pas celui d'un volume exFAT. */
+    static async open(source, boot) {
+      if (new TextDecoder("latin1").decode(boot.subarray(3, 11)) !== "EXFAT   ") return null;
+      const view = new DataView(boot.buffer, boot.byteOffset, boot.byteLength);
+      const sectorShift = view.getUint8(108);
+      const clusterShift = view.getUint8(109);
+      if (sectorShift < 9 || sectorShift > 12 || clusterShift > 25 - sectorShift) throw corrupt("géométrie exFAT invalide");
+      const sectorSize = 2 ** sectorShift;
+      const fatSectors = view.getUint32(84, true);
+      const clusterCount = view.getUint32(92, true);
+      if (fatSectors * sectorSize < (clusterCount + 2) * 4) throw corrupt("table d’allocation trop courte");
+      const secondFat = (view.getUint16(106, true) & 1) !== 0 && view.getUint8(110) === 2;
+      const clusters = new ClusterReader(source, {
+        fatOffset: (view.getUint32(80, true) + (secondFat ? fatSectors : 0)) * sectorSize,
+        fatBits: 32,
+        fatMask: 4294967295,
+        heapOffset: view.getUint32(88, true) * sectorSize,
+        clusterSize: sectorSize * 2 ** clusterShift,
+        clusterCount
+      });
+      const root = {
+        name: "",
+        isDirectory: true,
+        size: 0,
+        modified: null,
+        hidden: false,
+        firstCluster: view.getUint32(96, true),
+        contiguous: false,
+        validSize: 0
+      };
+      const label = await new _ExFatFileSystem("", root, clusters).#readLabel();
+      return new _ExFatFileSystem(label, root, clusters);
+    }
+    async list(directory) {
+      const nodes2 = [];
+      let set = [];
+      let expected = 0;
+      for await (const entry of this.#entries(directory)) {
+        if (entry[0] === TYPE_FILE) {
+          set = [entry];
+          expected = entry[1] + 1;
+        } else if (set.length > 0 && set.length < expected && entry[0] >= 192) {
+          set.push(entry);
+        } else {
+          set = [];
+          continue;
+        }
+        if (set.length === expected) {
+          const node = parseEntrySet(set);
+          if (node) nodes2.push(node);
+          set = [];
+        }
+      }
+      return nodes2;
+    }
+    read(file, offset, length) {
+      return this.#clusters.readFile(file, offset, length);
+    }
+    async #readLabel() {
+      for await (const entry of this.#entries(this.root)) {
+        if (entry[0] === TYPE_LABEL) return decodeUtf16(entry.subarray(2, 2 + 2 * Math.min(entry[1], 11)));
+      }
+      return "";
+    }
+    async *#entries(directory) {
+      const size = directory === this.root ? null : directory.size;
+      for await (const block of this.#clusters.readDirectory(directory, size)) {
+        for (let i = 0; i < block.length; i += ENTRY_SIZE) {
+          if (block[i] === 0) return;
+          yield block.subarray(i, i + ENTRY_SIZE);
+        }
+      }
+    }
+  };
+  function parseEntrySet(set) {
+    const file = set[0];
+    const stream = set[1];
+    if (!stream || stream[0] !== TYPE_STREAM) return null;
+    const fileView = new DataView(file.buffer, file.byteOffset, ENTRY_SIZE);
+    if (fileView.getUint16(2, true) !== checksum(set)) return null;
+    const nameLength = stream[3];
+    let name = "";
+    for (const entry of set.slice(2)) {
+      if (entry[0] === TYPE_NAME) name += decodeUtf16(entry.subarray(2, 32));
+    }
+    const streamView = new DataView(stream.buffer, stream.byteOffset, ENTRY_SIZE);
+    const attributes = fileView.getUint16(4, true);
+    const size = Number(streamView.getBigUint64(24, true));
+    return {
+      name: safeName(name.slice(0, nameLength)),
+      isDirectory: (attributes & ATTR_DIRECTORY) !== 0,
+      size,
+      modified: exFatDate(fileView.getUint32(12, true), file[21], file[23]),
+      hidden: (attributes & (ATTR_HIDDEN | ATTR_SYSTEM)) !== 0,
+      firstCluster: streamView.getUint32(20, true),
+      contiguous: (stream[1] & FLAG_NO_FAT_CHAIN) !== 0,
+      validSize: Math.min(size, Number(streamView.getBigUint64(8, true)))
+    };
+  }
+  function checksum(set) {
+    let sum = 0;
+    set.forEach((entry, index) => {
+      for (let i = 0; i < ENTRY_SIZE; i++) {
+        if (index === 0 && (i === 2 || i === 3)) continue;
+        sum = ((sum & 1) << 15) + (sum >> 1) + entry[i] & 65535;
+      }
+    });
+    return sum;
+  }
+  function decodeUtf16(bytes) {
+    let text = "";
+    for (let i = 0; i + 1 < bytes.length; i += 2) text += String.fromCharCode(bytes[i] | bytes[i + 1] << 8);
+    return text;
+  }
+  function exFatDate(timestamp, centiseconds, offset) {
+    if (timestamp === 0) return null;
+    const parts = [
+      1980 + (timestamp >>> 25),
+      (timestamp >>> 21 & 15) - 1,
+      timestamp >>> 16 & 31,
+      timestamp >>> 11 & 31,
+      timestamp >>> 5 & 63,
+      (timestamp & 31) * 2,
+      centiseconds * 10
+    ];
+    if (!(offset & 128)) return new Date(...parts).getTime();
+    const quarters = (offset & 127) << 25 >> 25;
+    return Date.UTC(...parts) - quarters * 15 * 6e4;
+  }
+
+  // src/core/fs/fat.ts
+  var ENTRY_SIZE2 = 32;
+  var ATTR_HIDDEN2 = 2;
+  var ATTR_SYSTEM2 = 4;
+  var ATTR_VOLUME_LABEL = 8;
+  var ATTR_DIRECTORY2 = 16;
+  var ATTR_LONG_NAME = 15;
+  var CP850 = "ÇüéâäàåçêëèïîìÄÅÉæÆôöòûùÿÖÜø£Ø×ƒáíóúñÑªº¿®¬½¼¡«»░▒▓│┤ÁÂÀ©╣║╗╝¢¥┐└┴┬├─┼ãÃ╚╔╩╦╠═╬¤ðÐÊËÈıÍÎÏ┘┌█▄¦Ì▀ÓßÔÒõÕµþÞÚÛÙýÝ¯´­±‗¾¶§÷¸°¨·¹³²■ ";
+  var FatFileSystem = class _FatFileSystem {
+    type;
+    label;
+    root;
+    #clusters;
+    /** FAT12/16 : la racine est une zone fixe, hors des clusters. */
+    #fixedRoot;
+    constructor(type, label, root, clusters, fixedRoot) {
+      this.type = type;
+      this.label = label;
+      this.root = root;
+      this.#clusters = clusters;
+      this.#fixedRoot = fixedRoot;
+    }
+    /** Renvoie `null` si le secteur d'amorçage n'est pas celui d'un volume FAT. */
+    static async open(source, boot) {
+      const view = new DataView(boot.buffer, boot.byteOffset, boot.byteLength);
+      const sectorSize = view.getUint16(11, true);
+      const sectorsPerCluster = view.getUint8(13);
+      const reserved = view.getUint16(14, true);
+      const fatCount = view.getUint8(16);
+      const rootEntries = view.getUint16(17, true);
+      const totalSectors = view.getUint16(19, true) || view.getUint32(32, true);
+      const fatSize16 = view.getUint16(22, true);
+      const isFat32 = fatSize16 === 0;
+      const fatSize = fatSize16 || view.getUint32(36, true);
+      if (view.getUint16(510) !== 21930 || ![512, 1024, 2048, 4096].includes(sectorSize) || sectorsPerCluster === 0 || (sectorsPerCluster & sectorsPerCluster - 1) !== 0 || reserved === 0 || fatCount === 0 || fatSize === 0 || rootEntries === 0 !== isFat32) {
+        return null;
+      }
+      const rootSectors = Math.ceil(rootEntries * ENTRY_SIZE2 / sectorSize);
+      const rootSector = reserved + fatCount * fatSize;
+      const heapSector = rootSector + rootSectors;
+      const clusterCount = Math.floor((totalSectors - heapSector) / sectorsPerCluster);
+      if (clusterCount < 1) return null;
+      const fatBits = isFat32 ? 32 : clusterCount < 4085 ? 12 : 16;
+      if (fatSize * sectorSize * 8 < (clusterCount + 2) * fatBits) throw corrupt("table d’allocation trop courte");
+      const extendedFlags = isFat32 ? view.getUint16(40, true) : 0;
+      const activeFat = extendedFlags & 128 ? extendedFlags & 15 : 0;
+      if (activeFat >= fatCount) throw corrupt("table d’allocation active inexistante");
+      const clusters = new ClusterReader(source, {
+        fatOffset: (reserved + activeFat * fatSize) * sectorSize,
+        fatBits,
+        fatMask: isFat32 ? 268435455 : (1 << fatBits) - 1,
+        heapOffset: heapSector * sectorSize,
+        clusterSize: sectorsPerCluster * sectorSize,
+        clusterCount
+      });
+      const root = directoryNode("", isFat32 ? view.getUint32(44, true) : 0);
+      const fixedRoot = isFat32 ? null : { offset: rootSector * sectorSize, size: rootEntries * ENTRY_SIZE2 };
+      const unlabelled = new _FatFileSystem(`FAT${fatBits}`, "", root, clusters, fixedRoot);
+      const label = await unlabelled.#readLabel();
+      return new _FatFileSystem(`FAT${fatBits}`, label, root, clusters, fixedRoot);
+    }
+    async list(directory) {
+      const nodes2 = [];
+      const longName = new LongNameCollector();
+      for await (const entry of this.#entries(directory)) {
+        const attributes = entry[11];
+        if ((attributes & 63) === ATTR_LONG_NAME) {
+          longName.add(entry);
+          continue;
+        }
+        const long = longName.take(entry);
+        if (attributes & ATTR_VOLUME_LABEL) continue;
+        const short = shortName(entry);
+        if (short === "." || short === "..") continue;
+        const view = new DataView(entry.buffer, entry.byteOffset, ENTRY_SIZE2);
+        const isDirectory = (attributes & ATTR_DIRECTORY2) !== 0;
+        const high = this.type === "FAT32" ? view.getUint16(20, true) : 0;
+        const size = isDirectory ? 0 : view.getUint32(28, true);
+        nodes2.push({
+          name: safeName(long ?? short),
+          isDirectory,
+          size,
+          modified: dosDate(view.getUint16(24, true), view.getUint16(22, true)),
+          hidden: (attributes & (ATTR_HIDDEN2 | ATTR_SYSTEM2)) !== 0,
+          firstCluster: high * 65536 + view.getUint16(26, true),
+          contiguous: false,
+          validSize: size
+        });
+      }
+      return nodes2;
+    }
+    read(file, offset, length) {
+      return this.#clusters.readFile(file, offset, length);
+    }
+    async #readLabel() {
+      for await (const entry of this.#entries(this.root)) {
+        const attributes = entry[11];
+        if (attributes & ATTR_VOLUME_LABEL && (attributes & 63) !== ATTR_LONG_NAME) {
+          return decodeOem(entry.subarray(0, 11)).trimEnd();
+        }
+      }
+      return "";
+    }
+    /** Entrées utilisées d'un répertoire, noms longs compris. */
+    async *#entries(directory) {
+      const blocks = this.#fixedRoot && directory.firstCluster === 0 ? [await this.#clusters.metadata.read(this.#fixedRoot.offset, this.#fixedRoot.size)] : this.#clusters.readDirectory(directory.firstCluster === 0 ? this.root : directory, null);
+      for await (const block of blocks) {
+        for (let i = 0; i < block.length; i += ENTRY_SIZE2) {
+          if (block[i] === 0) return;
+          if (block[i] !== 229) yield block.subarray(i, i + ENTRY_SIZE2);
+        }
+      }
+    }
+  };
+  var LongNameCollector = class {
+    #parts = [];
+    #expected = 0;
+    #checksum = -1;
+    add(entry) {
+      const order = entry[0];
+      if (order & 64) {
+        this.#parts = [];
+        this.#expected = order & 63;
+        this.#checksum = entry[13];
+      } else if (order !== this.#expected || entry[13] !== this.#checksum) {
+        this.#reset();
+        return;
+      }
+      let part = "";
+      for (const [start, end] of [[1, 11], [14, 26], [28, 32]]) {
+        for (let i = start; i < end; i += 2) part += String.fromCharCode(entry[i] | entry[i + 1] << 8);
+      }
+      this.#parts.unshift(part);
+      this.#expected--;
+    }
+    /** Renvoie le nom long s'il est complet et correspond à l'entrée courte. */
+    take(shortEntry) {
+      const complete = this.#parts.length > 0 && this.#expected === 0;
+      let sum = 0;
+      for (let i = 0; i < 11; i++) sum = ((sum & 1) << 7) + (sum >> 1) + shortEntry[i] & 255;
+      const name = complete && sum === this.#checksum ? this.#parts.join("").split("\0", 1)[0] : null;
+      this.#reset();
+      return name || null;
+    }
+    #reset() {
+      this.#parts = [];
+      this.#expected = 0;
+      this.#checksum = -1;
+    }
+  };
+  function directoryNode(name, firstCluster) {
+    return { name, isDirectory: true, size: 0, modified: null, hidden: false, firstCluster, contiguous: false, validSize: 0 };
+  }
+  function shortName(entry) {
+    const raw = entry.slice(0, 11);
+    if (raw[0] === 5) raw[0] = 229;
+    const flags = entry[12];
+    let base = decodeOem(raw.subarray(0, 8)).trimEnd();
+    let extension = decodeOem(raw.subarray(8, 11)).trimEnd();
+    if (flags & 8) base = base.toLowerCase();
+    if (flags & 16) extension = extension.toLowerCase();
+    return extension ? `${base}.${extension}` : base;
+  }
+  function decodeOem(bytes) {
+    let text = "";
+    for (const byte of bytes) text += byte < 128 ? String.fromCharCode(byte) : CP850[byte - 128];
+    return text;
+  }
+  function dosDate(date, time) {
+    if (date === 0) return null;
+    return new Date(
+      1980 + (date >> 9),
+      (date >> 5 & 15) - 1,
+      date & 31,
+      time >> 11,
+      time >> 5 & 63,
+      (time & 31) * 2
+    ).getTime();
+  }
+
+  // src/core/fs/index.ts
+  async function openFileSystem(source) {
+    if (source.size < 4096) return null;
+    const boot = await source.read(0, 512);
+    return await ExFatFileSystem.open(source, boot) ?? await FatFileSystem.open(source, boot);
+  }
+  async function identifyUnsupported(source) {
+    const head = await source.read(0, Math.min(source.size, 65792));
+    const text = (offset, length) => new TextDecoder("latin1").decode(head.subarray(offset, offset + length));
+    if (text(3, 8) === "NTFS    ") return "NTFS";
+    if (text(3, 8) === "ReFS\0\0\0\0") return "ReFS";
+    if (head[1080] === 83 && head[1081] === 239) return "ext2/ext3/ext4";
+    if (text(32, 4) === "NXSB") return "APFS";
+    if (["H+", "HX"].includes(text(1024, 2))) return "HFS+";
+    if (text(0, 4) === "XFSB") return "XFS";
+    if (text(65600, 8) === "_BHRfS_M") return "Btrfs";
+    return null;
+  }
+
+  // src/core/crc32.ts
+  var TABLE = new Uint32Array(256);
+  for (let i = 0; i < 256; i++) {
+    let c = i;
+    for (let k = 0; k < 8; k++) c = c & 1 ? c >>> 1 ^ 3988292384 : c >>> 1;
+    TABLE[i] = c;
+  }
+  var CRC32_INIT = 4294967295;
+  function crc32Update(state, data) {
+    let c = state;
+    for (let i = 0; i < data.length; i++) c = TABLE[(c ^ data[i]) & 255] ^ c >>> 8;
+    return c >>> 0;
+  }
+  function crc32Final(state) {
+    return ~state >>> 0;
+  }
+  function crc32(data) {
+    return crc32Final(crc32Update(CRC32_INIT, data));
+  }
+
+  // src/core/credentials.ts
+  var MAX_PASSWORD_BYTES = 128;
+  var LEGACY_POOL_SIZE = 64;
+  var KEYFILE_MAX_BYTES = 1024 * 1024;
+  async function buildSecret(password, keyfiles) {
+    const encoded = new TextEncoder().encode(password);
+    if (encoded.length > MAX_PASSWORD_BYTES) {
+      throw new ContainerError("invalid-option", `Le mot de passe dépasse la limite de VeraCrypt (${MAX_PASSWORD_BYTES} octets).`);
+    }
+    if (keyfiles.length === 0) {
+      if (encoded.length === 0) throw new ContainerError("invalid-option", "Saisissez un mot de passe ou ajoutez un fichier-clé.");
+      return encoded;
+    }
+    const pool = new Uint8Array(encoded.length <= LEGACY_POOL_SIZE ? LEGACY_POOL_SIZE : MAX_PASSWORD_BYTES);
+    pool.set(encoded);
+    encoded.fill(0);
+    for (const { name, blob } of keyfiles) {
+      if (blob.size === 0) throw new ContainerError("invalid-option", `Le fichier-clé « ${name} » est vide.`);
+      mixKeyfile(pool, new Uint8Array(await blob.slice(0, KEYFILE_MAX_BYTES).arrayBuffer()));
+    }
+    return pool;
+  }
+  function mixKeyfile(pool, data) {
+    let crc = CRC32_INIT;
+    let position = 0;
+    for (let i = 0; i < data.length; i++) {
+      crc = crc32Update(crc, data.subarray(i, i + 1));
+      pool[position] += crc >>> 24;
+      pool[position + 1] += crc >>> 16;
+      pool[position + 2] += crc >>> 8;
+      pool[position + 3] += crc;
+      position = (position + 4) % pool.length;
+    }
+  }
+
+  // src/core/aes.ts
+  var SBOX = new Uint8Array(256);
+  var TABLE2 = new Uint32Array(256);
+  for (let p = 1, q = 1, first = true; first || p !== 1; first = false) {
+    p = (p ^ p << 1 ^ (p & 128 ? 283 : 0)) & 255;
+    q ^= q << 1;
+    q ^= q << 2;
+    q ^= q << 4;
+    q &= 255;
+    if (q & 128) q ^= 9;
+    SBOX[p] = (q ^ rotl8(q, 1) ^ rotl8(q, 2) ^ rotl8(q, 3) ^ rotl8(q, 4) ^ 99) & 255;
+  }
+  SBOX[0] = 99;
+  for (let i = 0; i < 256; i++) {
+    const s = SBOX[i];
+    const s2 = s << 1 ^ (s & 128 ? 283 : 0);
+    TABLE2[i] = s2 | s << 8 | s << 16 | (s2 ^ s) << 24;
+  }
+  function rotl8(x, n) {
+    return (x << n | x >>> 8 - n) & 255;
+  }
+  function rotl(x, n) {
+    return x << n | x >>> 32 - n;
+  }
+  function substitute(w) {
+    return SBOX[w & 255] | SBOX[w >>> 8 & 255] << 8 | SBOX[w >>> 16 & 255] << 16 | SBOX[w >>> 24] << 24;
+  }
+  var ROUNDS = 14;
+  var Aes256Encryptor = class {
+    #keys = new Uint32Array(4 * (ROUNDS + 1));
+    constructor(key) {
+      if (key.length !== 32) throw new RangeError("Clé AES-256 attendue");
+      const k = this.#keys;
+      const view = new DataView(key.buffer, key.byteOffset, 32);
+      for (let i = 0; i < 8; i++) k[i] = view.getUint32(i * 4, true);
+      let rcon = 1;
+      for (let i = 8; i < k.length; i++) {
+        let t = k[i - 1];
+        if (i % 8 === 0) {
+          t = substitute(rotl(t, 24)) ^ rcon;
+          rcon <<= 1;
+        } else if (i % 8 === 4) {
+          t = substitute(t);
+        }
+        k[i] = k[i - 8] ^ t;
+      }
+    }
+    /** Chiffre sur place le bloc `block[0..3]`. */
+    encrypt(block) {
+      const k = this.#keys;
+      let a = block[0] ^ k[0];
+      let b = block[1] ^ k[1];
+      let c = block[2] ^ k[2];
+      let d = block[3] ^ k[3];
+      let i = 4;
+      for (let round = 1; round < ROUNDS; round++, i += 4) {
+        const a2 = mix(a, b, c, d) ^ k[i];
+        const b2 = mix(b, c, d, a) ^ k[i + 1];
+        const c2 = mix(c, d, a, b) ^ k[i + 2];
+        d = mix(d, a, b, c) ^ k[i + 3];
+        a = a2;
+        b = b2;
+        c = c2;
+      }
+      block[0] = last(a, b, c, d) ^ k[i];
+      block[1] = last(b, c, d, a) ^ k[i + 1];
+      block[2] = last(c, d, a, b) ^ k[i + 2];
+      block[3] = last(d, a, b, c) ^ k[i + 3];
+    }
+    wipe() {
+      this.#keys.fill(0);
+    }
+  };
+  function mix(a, b, c, d) {
+    return TABLE2[a & 255] ^ rotl(TABLE2[b >>> 8 & 255], 8) ^ rotl(TABLE2[c >>> 16 & 255], 16) ^ rotl(TABLE2[d >>> 24], 24);
+  }
+  function last(a, b, c, d) {
+    return SBOX[a & 255] | SBOX[b >>> 8 & 255] << 8 | SBOX[c >>> 16 & 255] << 16 | SBOX[d >>> 24] << 24;
+  }
+
+  // src/core/xts.ts
+  var XTS_UNIT = 512;
+  var WORDS_PER_UNIT = XTS_UNIT / 4;
+  var XtsDecryptor = class _XtsDecryptor {
+    #dataKey;
+    #tweakCipher;
+    constructor(dataKey, tweakCipher) {
+      this.#dataKey = dataKey;
+      this.#tweakCipher = tweakCipher;
+    }
+    /** `key` : 32 octets de clé de données puis 32 octets de clé de tweak. */
+    static async create(key) {
+      if (key.length !== 64) throw new RangeError("Clé AES-256-XTS de 64 octets attendue");
+      const dataKey = await crypto.subtle.importKey("raw", key.subarray(0, 32), "AES-CBC", false, ["encrypt", "decrypt"]);
+      return new _XtsDecryptor(dataKey, new Aes256Encryptor(key.subarray(32, 64)));
+    }
+    /** Déchiffre `data` (multiple de 16 octets), qui commence au début de l'unité `firstUnit`. */
+    async decrypt(data, firstUnit) {
+      const length = data.length;
+      if (length === 0) return new Uint8Array(0);
+      if (length % 16 !== 0) throw new RangeError("Longueur XTS non multiple de 16");
+      const input = new Uint8Array(length + 16);
+      input.set(data);
+      const x = new Uint32Array(input.buffer);
+      const mask = new Uint32Array(length / 4);
+      this.#applyTweaks(x, mask, firstUnit);
+      const lastBlock = input.slice(length - 16, length);
+      const padding = await crypto.subtle.encrypt({ name: "AES-CBC", iv: lastBlock }, this.#dataKey, new Uint8Array(0));
+      input.set(new Uint8Array(padding), length);
+      const plain = await crypto.subtle.decrypt({ name: "AES-CBC", iv: new Uint8Array(16) }, this.#dataKey, input);
+      const words = new Uint32Array(plain);
+      for (let i = 0; i < words.length; i++) words[i] ^= mask[i];
+      return new Uint8Array(plain);
+    }
+    wipe() {
+      this.#tweakCipher.wipe();
+    }
+    #applyTweaks(x, mask, firstUnit) {
+      const count = mask.length;
+      const tweak = new Uint32Array(4);
+      let p0 = 0;
+      let p1 = 0;
+      let p2 = 0;
+      let p3 = 0;
+      for (let start = 0, unit = firstUnit; start < count; start += WORDS_PER_UNIT, unit++) {
+        tweak[0] = unit;
+        tweak[1] = Math.floor(unit / 2 ** 32);
+        tweak[2] = 0;
+        tweak[3] = 0;
+        this.#tweakCipher.encrypt(tweak);
+        let t0 = tweak[0];
+        let t1 = tweak[1];
+        let t2 = tweak[2];
+        let t3 = tweak[3];
+        const end = Math.min(start + WORDS_PER_UNIT, count);
+        for (let i = start; i < end; i += 4) {
+          mask[i] = t0 ^ p0;
+          mask[i + 1] = t1 ^ p1;
+          mask[i + 2] = t2 ^ p2;
+          mask[i + 3] = t3 ^ p3;
+          x[i] = p0 = x[i] ^ t0;
+          x[i + 1] = p1 = x[i + 1] ^ t1;
+          x[i + 2] = p2 = x[i + 2] ^ t2;
+          x[i + 3] = p3 = x[i + 3] ^ t3;
+          const carry = t3 >>> 31;
+          t3 = t3 << 1 | t2 >>> 31;
+          t2 = t2 << 1 | t1 >>> 31;
+          t1 = t1 << 1 | t0 >>> 31;
+          t0 = t0 << 1 ^ carry * 135;
+        }
+      }
+    }
+  };
+
+  // src/core/header.ts
+  var HEADER_SIZE = 512;
+  var SALT_SIZE = 64;
+  var HEADER_GROUP_SIZE = 131072;
+  var HIDDEN_HEADER_OFFSET = 65536;
+  var MAGIC = 1447383617;
+  var FLAG_SYSTEM_ENCRYPTION = 1;
+  var MASTER_KEY_SIZE = 64;
+  async function decryptHeader(raw, headerKey) {
+    const xts = await XtsDecryptor.create(headerKey);
+    const header = await xts.decrypt(raw.subarray(SALT_SIZE, HEADER_SIZE), 0);
+    xts.wipe();
+    try {
+      return parseHeader(header);
+    } finally {
+      header.fill(0);
+    }
+  }
+  function parseHeader(header) {
+    const view = new DataView(header.buffer, header.byteOffset, header.byteLength);
+    if (view.getUint32(0) !== MAGIC) return null;
+    if (view.getUint32(188) !== crc32(header.subarray(0, 188))) return null;
+    const keyArea = header.subarray(192, 448);
+    if (view.getUint32(8) !== crc32(keyArea)) return null;
+    const volumeSize = Number(view.getBigUint64(36));
+    const dataOffset = Number(view.getBigUint64(44));
+    const encryptedSize = Number(view.getBigUint64(52));
+    const flags = view.getUint32(60);
+    const sectorSize = view.getUint32(64);
+    if (flags & FLAG_SYSTEM_ENCRYPTION) {
+      throw new ContainerError("unsupported-volume", "Les partitions et disques système chiffrés ne sont pas pris en charge.");
+    }
+    if (encryptedSize < volumeSize) {
+      throw new ContainerError("unsupported-volume", "Le chiffrement de ce volume n’est pas terminé. Terminez-le d’abord avec VeraCrypt.");
+    }
+    if (sectorSize < 512 || sectorSize > 4096 || sectorSize % 512 !== 0 || dataOffset % 512 !== 0 || !Number.isSafeInteger(dataOffset + volumeSize)) {
+      throw new ContainerError("unsupported-volume", "L’en-tête du volume contient des valeurs inattendues.");
+    }
+    return {
+      hidden: view.getBigUint64(28) !== 0n,
+      dataOffset,
+      dataSize: volumeSize,
+      sectorSize,
+      masterKey: keyArea.slice(0, MASTER_KEY_SIZE)
+    };
+  }
+
+  // src/core/kdf.ts
+  var ALL_KDFS = ["SHA-512", "SHA-256", "Argon2id"];
+  var MAX_PIM = 2147468;
+  var HEADER_KEY_SIZE = 64;
+  var ARGON2_OUTPUT_SIZE = 192;
+  function pbkdf2Iterations(pim) {
+    return pim === 0 ? 5e5 : 15e3 + pim * 1e3;
+  }
+  function argon2Params(pim) {
+    const p = pim === 0 ? 12 : pim;
+    const mebibytes = Math.min(64 + (p - 1) * 32, 1024);
+    return {
+      memoryKiB: mebibytes * 1024,
+      iterations: p <= 31 ? 3 + Math.floor((p - 1) / 3) : 13 + (p - 31)
+    };
+  }
+  async function deriveHeaderKey(kdf, password, salt, pim, argon2, onProgress) {
+    if (kdf === "Argon2id") {
+      const output = await argon2.derive(password, salt, argon2Params(pim), ARGON2_OUTPUT_SIZE, onProgress);
+      const key = output.slice(0, HEADER_KEY_SIZE);
+      output.fill(0);
+      return key;
+    }
+    const material = await crypto.subtle.importKey("raw", password, "PBKDF2", false, ["deriveBits"]);
+    const bits = await crypto.subtle.deriveBits(
+      { name: "PBKDF2", hash: kdf, salt, iterations: pbkdf2Iterations(pim) },
+      material,
+      HEADER_KEY_SIZE * 8
+    );
+    return new Uint8Array(bits);
+  }
+
+  // src/core/volume.ts
+  var AUTO_ARGON2_MAX_PIM = 64;
+  var VeraCryptVolume = class _VeraCryptVolume {
+    size;
+    hidden;
+    sectorSize;
+    kdf;
+    #container;
+    #dataOffset;
+    #xts;
+    constructor(container, header, kdf, xts) {
+      this.#container = container;
+      this.#dataOffset = header.dataOffset;
+      this.#xts = xts;
+      this.size = header.dataSize;
+      this.hidden = header.hidden;
+      this.sectorSize = header.sectorSize;
+      this.kdf = kdf;
+    }
+    static async open(container, options, argon2, onProgress) {
+      if (container.size < 2 * HEADER_GROUP_SIZE) {
+        throw new ContainerError("too-small", "Ce fichier est trop petit pour être un conteneur VeraCrypt.");
+      }
+      if (!Number.isInteger(options.pim) || options.pim < 0 || options.pim > MAX_PIM) {
+        throw new ContainerError("invalid-option", `Le PIM doit être un nombre entier entre 1 et ${MAX_PIM}.`);
+      }
+      const base = options.useBackupHeaders ? container.size - HEADER_GROUP_SIZE : 0;
+      const headers = await Promise.all(
+        [0, HIDDEN_HEADER_OFFSET].map((offset) => readBlob(container, base + offset, HEADER_SIZE))
+      );
+      const secret = await buildSecret(options.password, options.keyfiles);
+      const attempt = async (kdf2, index, progress) => {
+        const raw = headers[index];
+        const key = await deriveHeaderKey(kdf2, secret, raw.slice(0, SALT_SIZE), options.pim, argon2, progress);
+        const header2 = await decryptHeader(raw, key);
+        key.fill(0);
+        return header2 && { header: header2, kdf: kdf2 };
+      };
+      const kdfs = options.kdf ? [options.kdf] : ALL_KDFS;
+      let found = null;
+      let argon2Skipped = false;
+      try {
+        const pbkdf2 = kdfs.filter((kdf2) => kdf2 !== "Argon2id");
+        if (pbkdf2.length > 0) {
+          onProgress?.({ kdf: "PBKDF2", hidden: false, fraction: null });
+          const results = await Promise.all(pbkdf2.flatMap((kdf2) => [attempt(kdf2, 0), attempt(kdf2, 1)]));
+          found = results.find((result) => result !== null) ?? null;
+        }
+        if (!found && kdfs.includes("Argon2id")) {
+          argon2Skipped = options.kdf === null && options.pim > AUTO_ARGON2_MAX_PIM;
+          for (let index = 0; index < headers.length && !found && !argon2Skipped; index++) {
+            const hidden = index === 1;
+            onProgress?.({ kdf: "Argon2id", hidden, fraction: 0 });
+            found = await attempt("Argon2id", index, (fraction) => onProgress?.({ kdf: "Argon2id", hidden, fraction }));
+          }
+        }
+      } finally {
+        secret.fill(0);
+        argon2.release();
+      }
+      if (!found) throw new ContainerError("bad-credentials", badCredentialsMessage(options, argon2Skipped));
+      const { header, kdf } = found;
+      const xts = await XtsDecryptor.create(header.masterKey);
+      header.masterKey.fill(0);
+      return new _VeraCryptVolume(container, header, kdf, xts);
+    }
+    /** Vrai si le fichier est plus court que ce qu'annonce l'en-tête (copie incomplète). */
+    get truncated() {
+      return this.#dataOffset + this.size > this.#container.size;
+    }
+    async read(offset, length) {
+      checkRange(this, offset, length);
+      if (length === 0) return new Uint8Array(0);
+      const start = Math.floor(offset / XTS_UNIT) * XTS_UNIT;
+      const end = Math.ceil((offset + length) / XTS_UNIT) * XTS_UNIT;
+      const position = this.#dataOffset + start;
+      const encrypted = await readBlob(this.#container, position, end - start);
+      const plain = await this.#xts.decrypt(encrypted, position / XTS_UNIT);
+      return offset === start && length === plain.length ? plain : plain.slice(offset - start, offset - start + length);
+    }
+  };
+  async function readBlob(blob, offset, length) {
+    let buffer;
+    try {
+      buffer = await blob.slice(offset, offset + length).arrayBuffer();
+    } catch (cause) {
+      throw new Error("Lecture du conteneur impossible. Le fichier a peut-être été modifié ou déplacé : sélectionnez-le à nouveau.", { cause });
+    }
+    if (buffer.byteLength !== length) {
+      throw new ContainerError("truncated", "Le conteneur est incomplet : le fichier est plus court que le volume qu’il annonce.");
+    }
+    return new Uint8Array(buffer);
+  }
+  function badCredentialsMessage(options, argon2Skipped) {
+    let message = "Impossible d’ouvrir le conteneur. Vérifiez le mot de passe";
+    message += options.keyfiles.length > 0 ? ", les fichiers-clés et le PIM." : " et le PIM.";
+    message += options.kdf ? ` Avec ces options, seule la combinaison AES et ${options.kdf} est essayée.` : " Cette page ne gère que le chiffrement AES seul, avec SHA-512, SHA-256 ou Argon2id.";
+    if (argon2Skipped) {
+      message += ` Argon2id n’a pas été essayé, car un PIM de ${options.pim} prendrait plusieurs minutes : choisissez-le dans les options si nécessaire.`;
+    }
+    return message;
+  }
+
+  // src/worker.ts
+  var volume = null;
+  var fileSystem = null;
+  var nodes = [];
+  var handlers = {
+    async open({ container, options }) {
+      volume = await VeraCryptVolume.open(container, options, new Argon2id(argon2id_default), (progress) => post({ progress }));
+      let problem = null;
+      try {
+        fileSystem = await openFileSystem(volume);
+        if (!fileSystem) problem = await describeUnsupported(volume);
+      } catch (error) {
+        if (!(error instanceof ContainerError)) throw error;
+        problem = error.message;
+      }
+      return {
+        size: volume.size,
+        hidden: volume.hidden,
+        kdf: volume.kdf,
+        truncated: volume.truncated,
+        fileSystem: fileSystem && { type: fileSystem.type, label: fileSystem.label, rootId: nodes.push(fileSystem.root) - 1 },
+        problem
+      };
+    },
+    async list({ id }) {
+      const children = await fileSystem.list(nodes[id]);
+      return children.map((node) => ({
+        id: nodes.push(node) - 1,
+        name: node.name,
+        isDirectory: node.isDirectory,
+        size: node.size,
+        modified: node.modified,
+        hidden: node.hidden
+      }));
+    },
+    async read({ id, offset, length }) {
+      const data = id === null ? await volume.read(offset, length) : await fileSystem.read(nodes[id], offset, length);
+      return data.buffer;
+    }
+  };
+  async function describeUnsupported(source) {
+    const name = await identifyUnsupported(source);
+    return name ? `Ce volume est formaté en ${name}. Seuls FAT et exFAT peuvent être parcourus ici.` : "Le système de fichiers de ce volume n’est pas reconnu. Seuls FAT et exFAT peuvent être parcourus ici.";
+  }
+  function post(message, transfer = []) {
+    self.postMessage(message, transfer);
+  }
+  self.onmessage = async ({ data }) => {
+    const { seq, type, params } = data;
+    try {
+      const result = await handlers[type](params);
+      post({ seq, ok: true, result }, result instanceof ArrayBuffer ? [result] : []);
+    } catch (error) {
+      post({
+        seq,
+        ok: false,
+        code: error instanceof ContainerError ? error.code : "internal",
+        message: error instanceof Error ? error.message : String(error)
+      });
+    }
+  };
+})();
+</script>
+<script>"use strict";
+(() => {
+  // src/core/crc32.ts
+  var TABLE = new Uint32Array(256);
+  for (let i = 0; i < 256; i++) {
+    let c = i;
+    for (let k = 0; k < 8; k++) c = c & 1 ? c >>> 1 ^ 3988292384 : c >>> 1;
+    TABLE[i] = c;
+  }
+  var CRC32_INIT = 4294967295;
+  function crc32Update(state, data) {
+    let c = state;
+    for (let i = 0; i < data.length; i++) c = TABLE[(c ^ data[i]) & 255] ^ c >>> 8;
+    return c >>> 0;
+  }
+  function crc32Final(state) {
+    return ~state >>> 0;
+  }
+
+  // src/core/zip.ts
+  var MAX32 = 4294967295;
+  var MAX16 = 65535;
+  var FLAGS = 2056;
+  async function* zipStream(entries) {
+    const central = [];
+    let offset = 0;
+    let count = 0;
+    for await (const entry of entries) {
+      const name = new TextEncoder().encode(entry.path);
+      const { date, time } = dosDateTime(entry.modified);
+      const zip64 = entry.size >= MAX32;
+      const start = offset;
+      const local = new Writer(30 + name.length + (zip64 ? 20 : 0));
+      local.u32(67324752).u16(zip64 ? 45 : 20).u16(FLAGS).u16(0).u16(time).u16(date);
+      local.u32(0).u32(zip64 ? MAX32 : 0).u32(zip64 ? MAX32 : 0).u16(name.length).u16(zip64 ? 20 : 0).bytes(name);
+      if (zip64) local.u16(1).u16(16).u64(0).u64(0);
+      yield local.data;
+      offset += local.data.length;
+      let crc = CRC32_INIT;
+      let size = 0;
+      for await (const chunk of entry.data) {
+        crc = crc32Update(crc, chunk);
+        size += chunk.length;
+        yield chunk;
+      }
+      if (size !== entry.size) throw new Error(`Taille inattendue pour « ${entry.path} »`);
+      offset += size;
+      crc = crc32Final(crc);
+      const descriptor = new Writer(zip64 ? 24 : 16);
+      descriptor.u32(134695760).u32(crc);
+      if (zip64) descriptor.u64(size).u64(size);
+      else descriptor.u32(size).u32(size);
+      yield descriptor.data;
+      offset += descriptor.data.length;
+      const farStart = start >= MAX32;
+      const extra = (zip64 ? 16 : 0) + (farStart ? 8 : 0);
+      const needs64 = extra > 0;
+      const header = new Writer(46 + name.length + (needs64 ? 4 + extra : 0));
+      header.u32(33639248).u16(needs64 ? 45 : 20).u16(needs64 ? 45 : 20).u16(FLAGS).u16(0).u16(time).u16(date);
+      header.u32(crc).u32(zip64 ? MAX32 : size).u32(zip64 ? MAX32 : size);
+      header.u16(name.length).u16(needs64 ? 4 + extra : 0).u16(0).u16(0).u16(0);
+      header.u32(entry.path.endsWith("/") ? 16 : 0).u32(farStart ? MAX32 : start).bytes(name);
+      if (needs64) header.u16(1).u16(extra);
+      if (zip64) header.u64(size).u64(size);
+      if (farStart) header.u64(start);
+      central.push(header.data);
+      count++;
+    }
+    const centralStart = offset;
+    let centralSize = 0;
+    for (const header of central) {
+      yield header;
+      centralSize += header.length;
+    }
+    if (count >= MAX16 || centralStart >= MAX32 || centralSize >= MAX32) {
+      const end64 = new Writer(76);
+      end64.u32(101075792).u64(44).u16(45).u16(45).u32(0).u32(0).u64(count).u64(count).u64(centralSize).u64(centralStart);
+      end64.u32(117853008).u32(0).u64(centralStart + centralSize).u32(1);
+      yield end64.data;
+    }
+    const end = new Writer(22);
+    end.u32(101010256).u16(0).u16(0).u16(Math.min(count, MAX16)).u16(Math.min(count, MAX16));
+    end.u32(Math.min(centralSize, MAX32)).u32(Math.min(centralStart, MAX32)).u16(0);
+    yield end.data;
+  }
+  var Writer = class {
+    data;
+    #view;
+    #position = 0;
+    constructor(size) {
+      this.data = new Uint8Array(size);
+      this.#view = new DataView(this.data.buffer);
+    }
+    u16(value) {
+      this.#view.setUint16(this.#position, value, true);
+      this.#position += 2;
+      return this;
+    }
+    u32(value) {
+      this.#view.setUint32(this.#position, value, true);
+      this.#position += 4;
+      return this;
+    }
+    u64(value) {
+      this.#view.setBigUint64(this.#position, BigInt(value), true);
+      this.#position += 8;
+      return this;
+    }
+    bytes(value) {
+      this.data.set(value, this.#position);
+      this.#position += value.length;
+      return this;
+    }
+  };
+  function dosDateTime(modified) {
+    const d = new Date(modified ?? 0);
+    const year = d.getFullYear();
+    if (modified === null || year < 1980 || year > 2107) return { date: 33, time: 0 };
+    return {
+      date: year - 1980 << 9 | d.getMonth() + 1 << 5 | d.getDate(),
+      time: d.getHours() << 11 | d.getMinutes() << 5 | d.getSeconds() >> 1
+    };
+  }
+
+  // src/ui/client.ts
+  var CHUNK_SIZE = 4 * 1024 * 1024;
+  var PARALLEL_READS = 3;
+  var VolumeClient = class {
+    #worker;
+    #pending = /* @__PURE__ */ new Map();
+    #onProgress;
+    #seq = 0;
+    constructor(onProgress) {
+      this.#onProgress = onProgress;
+      const source = document.getElementById("worker-source").textContent;
+      const url = URL.createObjectURL(new Blob([source], { type: "text/javascript" }));
+      this.#worker = new Worker(url);
+      this.#worker.onmessage = ({ data }) => this.#receive(data);
+      this.#worker.onerror = (event) => this.#fail(new Error(event.message || "Le module de déchiffrement n’a pas pu démarrer."));
+      setTimeout(() => URL.revokeObjectURL(url), 1e4);
+    }
+    open(container, options) {
+      return this.#call("open", { container, options });
+    }
+    list(id) {
+      return this.#call("list", { id });
+    }
+    async read(id, offset, length) {
+      return new Uint8Array(await this.#call("read", { id, offset, length }));
+    }
+    /** Lit un fichier (ou le volume brut) dans l'ordre, avec quelques lectures d'avance. */
+    async *stream(id, size) {
+      const queue = [];
+      let offset = 0;
+      try {
+        while (offset < size || queue.length > 0) {
+          while (offset < size && queue.length < PARALLEL_READS) {
+            const length = Math.min(CHUNK_SIZE, size - offset);
+            queue.push(this.read(id, offset, length));
+            offset += length;
+          }
+          yield await queue.shift();
+        }
+      } finally {
+        for (const read of queue) read.catch(() => {
+        });
+      }
+    }
+    close() {
+      this.#worker.terminate();
+      this.#fail(new DOMException("Volume verrouillé", "AbortError"));
+    }
+    #call(type, params) {
+      const seq = this.#seq++;
+      return new Promise((resolve, reject) => {
+        this.#pending.set(seq, { resolve, reject });
+        this.#worker.postMessage({ seq, type, params });
+      });
+    }
+    #receive(message2) {
+      if ("progress" in message2) {
+        this.#onProgress(message2.progress);
+        return;
+      }
+      const pending = this.#pending.get(message2.seq);
+      this.#pending.delete(message2.seq);
+      if (message2.ok) pending?.resolve(message2.result);
+      else pending?.reject(new Error(message2.message));
+    }
+    #fail(reason) {
+      for (const { reject } of this.#pending.values()) reject(reason);
+      this.#pending.clear();
+    }
+  };
+
+  // src/ui/format.ts
+  var UNITS = ["octets", "Kio", "Mio", "Gio", "Tio"];
+  var NUMBER = new Intl.NumberFormat("fr-FR", { maximumSignificantDigits: 3 });
+  var DATE = new Intl.DateTimeFormat("fr-FR", { dateStyle: "short", timeStyle: "short" });
+  function formatSize(bytes) {
+    let value = bytes;
+    let unit = 0;
+    while (value >= 1e3 && unit < UNITS.length - 1) {
+      value /= 1024;
+      unit++;
+    }
+    return `${NUMBER.format(value)} ${bytes < 2 ? "octet" : UNITS[unit]}`;
+  }
+  function formatDate(modified) {
+    return modified === null || Number.isNaN(modified) ? "" : DATE.format(modified);
+  }
+
+  // src/ui/preview.ts
+  var IMAGE_TYPES = {
+    png: "image/png",
+    jpg: "image/jpeg",
+    jpeg: "image/jpeg",
+    gif: "image/gif",
+    webp: "image/webp",
+    avif: "image/avif",
+    bmp: "image/bmp",
+    ico: "image/x-icon",
+    svg: "image/svg+xml"
+  };
+  var MAX_MEDIA_SIZE = 200 * 1024 * 1024;
+  var MAX_TEXT_SIZE = 1024 * 1024;
+  async function createPreview(client, entry) {
+    const extension = entry.name.split(".").pop().toLowerCase();
+    const imageType = IMAGE_TYPES[extension];
+    if (extension === "pdf" && !navigator.pdfViewerEnabled) {
+      return message("Ce navigateur ne sait pas afficher les PDF dans une page. Téléchargez le fichier pour l’ouvrir.");
+    }
+    if (imageType || extension === "pdf") {
+      if (entry.size > MAX_MEDIA_SIZE) return message(`Fichier trop volumineux pour un aperçu (${formatSize(entry.size)}).`);
+      const parts = [];
+      for await (const chunk of client.stream(entry.id, entry.size)) parts.push(chunk);
+      const url = URL.createObjectURL(new Blob(parts, { type: imageType ?? "application/pdf" }));
+      return imageType ? image(url, entry.name) : pdf(url, entry.name);
+    }
+    const bytes = await client.read(entry.id, 0, Math.min(entry.size, MAX_TEXT_SIZE));
+    const truncated = entry.size > bytes.length;
+    const text = decodeText(bytes, truncated);
+    if (text === null) return message("Pas d’aperçu pour ce type de fichier.");
+    const element = document.createElement("div");
+    element.className = "preview-text";
+    const pre = document.createElement("pre");
+    pre.textContent = text;
+    pre.tabIndex = 0;
+    if (truncated) element.append(paragraph(`Début du fichier seulement (${formatSize(bytes.length)} sur ${formatSize(entry.size)}).`));
+    element.append(pre);
+    return { element, dispose() {
+    } };
+  }
+  function image(url, name) {
+    const element = document.createElement("div");
+    element.className = "preview-image";
+    const img = document.createElement("img");
+    img.alt = name;
+    img.onerror = () => element.replaceChildren(paragraph("Le navigateur ne sait pas afficher cette image."));
+    img.src = url;
+    element.append(img);
+    return { element, dispose: () => URL.revokeObjectURL(url) };
+  }
+  function pdf(url, name) {
+    const element = document.createElement("iframe");
+    element.className = "preview-pdf";
+    element.title = name;
+    element.src = url;
+    return { element, dispose: () => URL.revokeObjectURL(url) };
+  }
+  function message(text) {
+    const element = document.createElement("div");
+    element.className = "preview-message";
+    element.append(paragraph(text));
+    return { element, dispose() {
+    } };
+  }
+  function paragraph(text) {
+    const p = document.createElement("p");
+    p.textContent = text;
+    return p;
+  }
+  function decodeText(bytes, truncated) {
+    if (bytes[0] === 255 && bytes[1] === 254) return new TextDecoder("utf-16le").decode(bytes);
+    if (bytes[0] === 254 && bytes[1] === 255) return new TextDecoder("utf-16be").decode(bytes);
+    if (bytes.includes(0)) return null;
+    try {
+      return new TextDecoder("utf-8", { fatal: true }).decode(bytes, { stream: truncated });
+    } catch {
+      const control = bytes.filter((byte) => byte < 32 && byte !== 9 && byte !== 10 && byte !== 12 && byte !== 13).length;
+      return control > bytes.length / 100 ? null : new TextDecoder("windows-1252").decode(bytes);
+    }
+  }
+
+  // src/ui/save.ts
+  var MEMORY_WARNING_SIZE = 1024 ** 3;
+  var BLOB_PART_SIZE = 64 * 1024 * 1024;
+  async function chooseDestination(name) {
+    const picker = window.showSaveFilePicker;
+    if (picker) {
+      try {
+        const handle = await picker.call(window, { suggestedName: name });
+        return new DiskDestination(await handle.createWritable());
+      } catch (error) {
+        if (error instanceof DOMException && error.name === "AbortError") return null;
+      }
+    }
+    return new DownloadDestination(name);
+  }
+  var DiskDestination = class {
+    buffered = false;
+    #stream;
+    constructor(stream) {
+      this.#stream = stream;
+    }
+    write(chunk) {
+      return this.#stream.write(chunk);
+    }
+    close() {
+      return this.#stream.close();
+    }
+    abort() {
+      return this.#stream.abort();
+    }
+  };
+  var DownloadDestination = class {
+    buffered = true;
+    #name;
+    #parts = [];
+    #chunks = [];
+    #chunksSize = 0;
+    constructor(name) {
+      this.#name = name;
+    }
+    async write(chunk) {
+      this.#chunks.push(chunk);
+      this.#chunksSize += chunk.length;
+      if (this.#chunksSize >= BLOB_PART_SIZE) this.#flush();
+    }
+    async close() {
+      this.#flush();
+      const url = URL.createObjectURL(new Blob(this.#parts, { type: "application/octet-stream" }));
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = this.#name;
+      link.click();
+      this.#parts = [];
+      setTimeout(() => URL.revokeObjectURL(url), 6e4);
+    }
+    async abort() {
+      this.#parts = [];
+      this.#chunks = [];
+    }
+    #flush() {
+      if (this.#chunks.length > 0) this.#parts.push(new Blob(this.#chunks));
+      this.#chunks = [];
+      this.#chunksSize = 0;
+    }
+  };
+
+  // src/ui/main.ts
+  var MAX_DEPTH = 100;
+  var session = null;
+  var opening = null;
+  var containerFile = null;
+  var transfer = null;
+  var preview = null;
+  var sort = { key: "name", descending: false };
+  function $(id) {
+    return document.getElementById(id);
+  }
+  function showError(id, error) {
+    const element = $(id);
+    element.hidden = error === null;
+    element.textContent = error instanceof Error ? error.message : String(error ?? "");
+    if (error !== null) element.scrollIntoView({ block: "nearest" });
+  }
+  function isAbort(error) {
+    return error instanceof DOMException && error.name === "AbortError";
+  }
+  function chooseContainer(file) {
+    if (!file) return;
+    containerFile = file;
+    $("container-name").textContent = file.name;
+    $("container-hint").textContent = formatSize(file.size);
+    $("drop").classList.add("chosen");
+    showError("unlock-error", null);
+    $("password").focus();
+  }
+  function setOpening(active) {
+    $("unlock-progress").hidden = !active;
+    $("cancel").hidden = !active;
+    $("submit").disabled = active;
+  }
+  function showOpenProgress({ kdf, hidden, fraction }) {
+    const bar = $("unlock-bar");
+    if (fraction === null) bar.removeAttribute("value");
+    else bar.value = fraction;
+    $("unlock-step").textContent = kdf === "Argon2id" ? `Vérification avec Argon2id (volume ${hidden ? "caché" : "standard"})…` : "Vérification du mot de passe…";
+  }
+  async function unlock() {
+    showError("unlock-error", null);
+    if (!containerFile) {
+      showError("unlock-error", "Choisissez d’abord un conteneur.");
+      return;
+    }
+    const pim = $("pim").value.trim();
+    if (pim !== "" && !/^[1-9]\d{0,6}$/.test(pim)) {
+      showError("unlock-error", "Le PIM doit être un nombre entier positif. Laissez le champ vide pour la valeur par défaut.");
+      return;
+    }
+    const file = containerFile;
+    const client = new VolumeClient(showOpenProgress);
+    opening = client;
+    setOpening(true);
+    try {
+      const info = await client.open(file, {
+        password: $("password").value,
+        keyfiles: [...$("keyfiles").files ?? []].map((blob) => ({ name: blob.name, blob })),
+        pim: Number(pim),
+        kdf: $("kdf").value || null,
+        useBackupHeaders: $("backup").checked
+      });
+      session = { client, containerName: file.name, info, path: [], entries: [] };
+      showExplorer(session);
+    } catch (error) {
+      client.close();
+      if (!isAbort(error)) showError("unlock-error", error);
+    } finally {
+      opening = null;
+      setOpening(false);
+    }
+  }
+  function resetForm() {
+    $("unlock-form").reset();
+    hidePassword();
+    containerFile = null;
+    $("container-name").textContent = "Choisir un conteneur";
+    $("container-hint").textContent = "ou le déposer ici";
+    $("drop").classList.remove("chosen");
+  }
+  function hidePassword() {
+    $("password").type = "password";
+    $("reveal").textContent = "Afficher";
+    $("reveal").setAttribute("aria-pressed", "false");
+  }
+  function lock() {
+    transfer?.abort();
+    closePreview();
+    session?.client.close();
+    session = null;
+    $("entries").replaceChildren();
+    $("breadcrumb").replaceChildren();
+    $("volume-name").textContent = "";
+    $("volume-summary").textContent = "";
+    $("explorer").hidden = true;
+    $("unlock").hidden = false;
+  }
+  function showExplorer({ containerName, info }) {
+    resetForm();
+    $("unlock").hidden = true;
+    $("explorer").hidden = false;
+    $("volume-name").textContent = containerName;
+    const { fileSystem } = info;
+    $("volume-summary").textContent = [
+      info.hidden ? "Volume caché" : "Volume standard",
+      fileSystem?.label,
+      fileSystem?.type,
+      formatSize(info.size),
+      `AES, ${info.kdf}`,
+      "lecture seule"
+    ].filter(Boolean).join(" · ");
+    const warnings = [];
+    if (info.truncated) warnings.push("Le fichier est plus court que le volume qu’il annonce : la copie est sans doute incomplète, et une partie des données sera illisible.");
+    if (info.problem) warnings.push(`${info.problem} Vous pouvez exporter l’image déchiffrée et l’ouvrir avec un autre outil.`);
+    $("volume-warning").textContent = warnings.join(" ");
+    $("volume-warning").hidden = warnings.length === 0;
+    $("browser").hidden = !fileSystem;
+    if (fileSystem) void openFolder([{ id: fileSystem.rootId, name: fileSystem.label || "Volume" }], true);
+  }
+  async function openFolder(path, addToHistory) {
+    const current = session;
+    if (!current) return;
+    showError("folder-error", null);
+    let entries = [];
+    let failure = null;
+    try {
+      entries = await current.client.list(path.at(-1).id);
+    } catch (error) {
+      failure = error;
+    }
+    if (session !== current || isAbort(failure)) return;
+    current.path = path;
+    current.entries = entries;
+    if (addToHistory) history.pushState({ depth: path.length }, "");
+    renderBreadcrumb(path);
+    renderEntries();
+    if (failure) {
+      $("empty").hidden = true;
+      showError("folder-error", failure);
+    }
+    window.scrollTo(0, 0);
+  }
+  function renderBreadcrumb(path) {
+    const items = [];
+    path.forEach((folder, index) => {
+      if (index > 0) {
+        const separator = document.createElement("span");
+        separator.className = "separator";
+        separator.textContent = "/";
+        separator.ariaHidden = "true";
+        items.push(separator);
+      }
+      if (index === path.length - 1) {
+        const current = document.createElement("span");
+        current.setAttribute("aria-current", "location");
+        current.textContent = folder.name;
+        items.push(current);
+      } else {
+        items.push(button(folder.name, "quiet", () => void openFolder(path.slice(0, index + 1), true)));
+      }
+    });
+    $("breadcrumb").replaceChildren(...items);
+  }
+  function renderEntries() {
+    if (!session) return;
+    const { key, descending } = sort;
+    const sorted = [...session.entries].sort((a, b) => {
+      if (a.isDirectory !== b.isDirectory) return a.isDirectory ? -1 : 1;
+      const byName = a.name.localeCompare(b.name, "fr", { numeric: true });
+      const order = key === "name" ? byName : (a[key] ?? 0) - (b[key] ?? 0) || byName;
+      return descending ? -order : order;
+    });
+    $("entries").replaceChildren(...sorted.map(renderEntry));
+    $("empty").hidden = sorted.length > 0;
+    for (const th of document.querySelectorAll("th[data-sort]")) {
+      if (th.dataset.sort === key) th.setAttribute("aria-sort", descending ? "descending" : "ascending");
+      else th.removeAttribute("aria-sort");
+    }
+  }
+  function renderEntry(entry) {
+    const row = document.createElement("tr");
+    row.classList.toggle("folder", entry.isDirectory);
+    row.classList.toggle("hidden-entry", entry.hidden);
+    const open = button("", "entry", () => {
+      if (entry.isDirectory) void openFolder([...session.path, { id: entry.id, name: entry.name }], true);
+      else void openPreview(entry);
+    });
+    open.append(icon(entry.isDirectory ? "folder" : "file"), entry.name);
+    row.insertCell().append(open);
+    const size = row.insertCell();
+    size.className = "size";
+    size.textContent = entry.isDirectory ? "" : formatSize(entry.size);
+    const date = row.insertCell();
+    date.className = "date";
+    date.textContent = formatDate(entry.modified);
+    const download = button("", "quiet", () => void (entry.isDirectory ? downloadFolder(entry) : downloadFile(entry)));
+    download.append(icon("download"));
+    download.title = entry.isDirectory ? "Télécharger en ZIP" : "Télécharger";
+    download.ariaLabel = `${download.title} : ${entry.name}`;
+    const action = row.insertCell();
+    action.className = "action";
+    action.append(download);
+    return row;
+  }
+  function button(text, className, onClick) {
+    const element = document.createElement("button");
+    element.type = "button";
+    element.className = className;
+    element.textContent = text;
+    element.onclick = onClick;
+    return element;
+  }
+  function icon(name) {
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.ariaHidden = "true";
+    const use = document.createElementNS("http://www.w3.org/2000/svg", "use");
+    use.setAttribute("href", `#icon-${name}`);
+    svg.append(use);
+    return svg;
+  }
+  async function openPreview(entry) {
+    const current = session;
+    if (!current) return;
+    const dialog = $("preview");
+    const status = document.createElement("p");
+    status.className = "preview-message";
+    status.textContent = "Déchiffrement…";
+    $("preview-name").textContent = entry.name;
+    $("preview-content").replaceChildren(status);
+    $("preview-download").onclick = () => void downloadFile(entry);
+    dialog.showModal();
+    try {
+      const created = await createPreview(current.client, entry);
+      if (!dialog.open || !status.isConnected) {
+        created.dispose();
+        return;
+      }
+      preview = created;
+      $("preview-content").replaceChildren(created.element);
+    } catch (error) {
+      if (!isAbort(error)) status.textContent = error.message;
+    }
+  }
+  function closePreview() {
+    $("preview").close();
+  }
+  function disposePreview() {
+    preview?.dispose();
+    preview = null;
+    $("preview-name").textContent = "";
+    $("preview-content").replaceChildren();
+  }
+  async function save(name, prepare) {
+    const label = $("transfer-label");
+    const bar = $("transfer-bar");
+    if (transfer) {
+      label.textContent = "Un téléchargement est déjà en cours. Attendez la fin ou annulez-le.";
+      return;
+    }
+    const controller = new AbortController();
+    transfer = controller;
+    let failure = null;
+    try {
+      const destination = await chooseDestination(name);
+      if (!destination) return;
+      label.textContent = `Préparation de « ${name} »…`;
+      bar.removeAttribute("value");
+      $("transfer-cancel").textContent = "Annuler";
+      $("transfer").hidden = false;
+      try {
+        const { size, chunks } = await prepare(controller.signal);
+        if (destination.buffered && size > MEMORY_WARNING_SIZE && !confirm(`Ce navigateur doit garder ${formatSize(size)} en mémoire avant d’enregistrer, et peut échouer. Chrome et Edge sur ordinateur écrivent directement sur le disque. Continuer ?`)) {
+          await destination.abort();
+          return;
+        }
+        let done = 0;
+        for await (const chunk of chunks) {
+          controller.signal.throwIfAborted();
+          done += chunk.length;
+          await destination.write(chunk);
+          label.textContent = `${name} : ${formatSize(done)} sur ${formatSize(Math.max(size, done))}`;
+          bar.value = size === 0 ? 1 : Math.min(1, done / size);
+        }
+        controller.signal.throwIfAborted();
+        await destination.close();
+      } catch (error) {
+        await destination.abort().catch(() => {
+        });
+        throw error;
+      }
+    } catch (error) {
+      if (!isAbort(error)) failure = error;
+    } finally {
+      transfer = null;
+      $("transfer").hidden = failure === null;
+      if (failure) {
+        label.textContent = `Échec du téléchargement de « ${name} ». ${failure.message}`;
+        bar.value = 0;
+        $("transfer-cancel").textContent = "Fermer";
+      }
+    }
+  }
+  function downloadFile(entry) {
+    const { client } = session;
+    return save(entry.name, async () => ({ size: entry.size, chunks: client.stream(entry.id, entry.size) }));
+  }
+  function downloadFolder(folder) {
+    const { client } = session;
+    return save(`${folder.name}.zip`, async (signal) => {
+      const files = [];
+      let size = 0;
+      const visit = async (id, prefix, depth) => {
+        if (depth > MAX_DEPTH) throw new Error("Trop de dossiers imbriqués : le volume est sans doute endommagé.");
+        for (const entry of await client.list(id)) {
+          signal.throwIfAborted();
+          const path = prefix + entry.name + (entry.isDirectory ? "/" : "");
+          files.push({ path, entry });
+          size += entry.size;
+          if (entry.isDirectory) await visit(entry.id, path, depth + 1);
+        }
+      };
+      await visit(folder.id, "", 0);
+      async function* entries() {
+        for (const { path, entry } of files) {
+          const length = entry.isDirectory ? 0 : entry.size;
+          yield { path, size: length, modified: entry.modified, data: client.stream(entry.id, length) };
+        }
+      }
+      return { size, chunks: zipStream(entries()) };
+    });
+  }
+  function exportImage() {
+    const { client, info, containerName } = session;
+    const name = `${containerName.replace(/\.[^.]+$/, "")}.img`;
+    return save(name, async () => ({ size: info.size, chunks: client.stream(null, info.size) }));
+  }
+  $("unlock-form").addEventListener("submit", (event) => {
+    event.preventDefault();
+    if (!opening) void unlock();
+  });
+  $("cancel").onclick = () => opening?.close();
+  $("container").onchange = () => chooseContainer($("container").files?.[0]);
+  $("reveal").onclick = () => {
+    const field = $("password");
+    if (field.type === "text") {
+      hidePassword();
+    } else {
+      field.type = "text";
+      $("reveal").textContent = "Masquer";
+      $("reveal").setAttribute("aria-pressed", "true");
+    }
+  };
+  document.addEventListener("dragover", (event) => {
+    event.preventDefault();
+    $("drop").classList.add("over");
+  });
+  document.addEventListener("dragleave", (event) => {
+    if (!event.relatedTarget) $("drop").classList.remove("over");
+  });
+  document.addEventListener("drop", (event) => {
+    event.preventDefault();
+    $("drop").classList.remove("over");
+    if (!session && !opening) chooseContainer(event.dataTransfer?.files[0]);
+  });
+  $("lock").onclick = lock;
+  $("export").onclick = () => void exportImage();
+  $("download-folder").onclick = () => void downloadFolder(session.path.at(-1));
+  $("transfer-cancel").onclick = () => {
+    if (transfer) transfer.abort(new DOMException("Annulé", "AbortError"));
+    else $("transfer").hidden = true;
+  };
+  for (const th of document.querySelectorAll("th[data-sort]")) {
+    th.querySelector("button").onclick = () => {
+      const key = th.dataset.sort;
+      sort = { key, descending: sort.key === key && !sort.descending };
+      renderEntries();
+    };
+  }
+  $("preview-close").onclick = closePreview;
+  $("preview").addEventListener("close", disposePreview);
+  $("preview").addEventListener("click", (event) => {
+    if (event.target === event.currentTarget) closePreview();
+  });
+  window.addEventListener("popstate", (event) => {
+    const depth = event.state?.depth ?? 0;
+    if (session && depth > 0 && depth < session.path.length) void openFolder(session.path.slice(0, depth), false);
+  });
+  window.addEventListener("pagehide", lock);
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="{{CSP}}">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="color-scheme" content="light dark">
+<title>Ouvrir un conteneur VeraCrypt</title>
+<link rel="icon" href="data:,">
+<style>{{STYLE}}</style>
+</head>
+<body>
+<svg hidden>
+  <symbol id="icon-folder" viewBox="0 0 20 20"><path d="M2 5.5A1.5 1.5 0 0 1 3.5 4h4l2 2h7A1.5 1.5 0 0 1 18 7.5v7a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 2 14.5z"/></symbol>
+  <symbol id="icon-file" viewBox="0 0 20 20"><path d="M5 2.75h6.5L15.5 7v9.75a.5.5 0 0 1-.5.5H5a.5.5 0 0 1-.5-.5V3.25a.5.5 0 0 1 .5-.5z M11.25 3v4.25h4" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></symbol>
+  <symbol id="icon-download" viewBox="0 0 20 20"><path d="M10 3v9.5M6 9l4 4 4-4M4 16.5h12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+</svg>
+
+<main id="unlock">
+  <h1>Ouvrir un conteneur VeraCrypt</h1>
+  <p class="lead">Le conteneur est lu et déchiffré dans cette page, sans jamais être modifié ni envoyé sur Internet.</p>
+
+  <form id="unlock-form" novalidate>
+    <label class="drop" id="drop" for="container">
+      <span id="container-name">Choisir un conteneur</span>
+      <small id="container-hint">ou le déposer ici</small>
+      <input type="file" id="container">
+    </label>
+
+    <div class="field">
+      <label for="password">Mot de passe</label>
+      <div class="password">
+        <input type="password" id="password" autocomplete="off" autocapitalize="off" spellcheck="false">
+        <button type="button" class="quiet" id="reveal" aria-pressed="false">Afficher</button>
+      </div>
+    </div>
+
+    <details>
+      <summary>Options</summary>
+      <div class="field">
+        <label for="kdf">Dérivation de clé</label>
+        <select id="kdf">
+          <option value="">Détection automatique</option>
+          <option value="SHA-512">SHA-512</option>
+          <option value="Argon2id">Argon2id</option>
+          <option value="SHA-256">SHA-256</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="pim">PIM</label>
+        <input type="text" id="pim" inputmode="numeric" autocomplete="off" placeholder="Valeur par défaut">
+      </div>
+      <div class="field">
+        <label for="keyfiles">Fichiers-clés</label>
+        <input type="file" id="keyfiles" multiple>
+      </div>
+      <label class="check"><input type="checkbox" id="backup"> Utiliser l’en-tête de secours, si l’en-tête principal est endommagé</label>
+    </details>
+
+    <p class="error" id="unlock-error" role="alert" hidden></p>
+    <div class="actions">
+      <button type="submit" class="primary" id="submit">Ouvrir</button>
+      <button type="button" id="cancel" hidden>Annuler</button>
+    </div>
+    <div id="unlock-progress" role="status" hidden>
+      <span id="unlock-step"></span>
+      <progress id="unlock-bar" max="1"></progress>
+    </div>
+  </form>
+
+  <section class="notes">
+    <h2>Volumes pris en charge</h2>
+    <ul>
+      <li>Conteneurs chiffrés avec AES seul, volumes cachés compris.</li>
+      <li>Dérivation SHA-512, SHA-256 ou Argon2id. Avec Argon2id, prévoyez quelques secondes et au moins 416&nbsp;Mio de mémoire libre.</li>
+      <li>Systèmes de fichiers FAT et exFAT. Pour les autres, vous pouvez exporter l’image déchiffrée.</li>
+    </ul>
+    <h2>À savoir</h2>
+    <p>Les fichiers que vous téléchargez sont enregistrés en clair. Un navigateur ne garantit pas l’effacement des clés en mémoire : sur un ordinateur partagé, fermez-le après usage.</p>
+    <p>Projet indépendant, sans lien avec les auteurs de VeraCrypt.</p>
+  </section>
+</main>
+
+<main id="explorer" hidden>
+  <header class="bar">
+    <div class="volume">
+      <h1 id="volume-name"></h1>
+      <p id="volume-summary"></p>
+    </div>
+    <button type="button" id="export">Exporter l’image</button>
+    <button type="button" class="primary" id="lock">Verrouiller</button>
+  </header>
+  <p class="notice" id="volume-warning" hidden></p>
+
+  <section id="browser">
+    <div class="path">
+      <nav id="breadcrumb" aria-label="Dossier actuel"></nav>
+      <button type="button" id="download-folder">Télécharger ce dossier (ZIP)</button>
+    </div>
+    <table>
+      <thead>
+        <tr>
+          <th scope="col" data-sort="name"><button type="button">Nom</button></th>
+          <th scope="col" data-sort="size" class="size"><button type="button">Taille</button></th>
+          <th scope="col" data-sort="modified" class="date"><button type="button">Modifié le</button></th>
+          <th scope="col" class="action"><span class="visually-hidden">Télécharger</span></th>
+        </tr>
+      </thead>
+      <tbody id="entries"></tbody>
+    </table>
+    <p class="empty" id="empty" hidden>Ce dossier est vide.</p>
+    <p class="error" id="folder-error" role="alert" hidden></p>
+  </section>
+</main>
+
+<div id="transfer" role="status" hidden>
+  <span id="transfer-label"></span>
+  <progress id="transfer-bar" max="1"></progress>
+  <button type="button" class="quiet" id="transfer-cancel">Annuler</button>
+</div>
+
+<dialog id="preview" aria-labelledby="preview-name">
+  <header>
+    <h2 id="preview-name"></h2>
+    <button type="button" id="preview-download">Télécharger</button>
+    <button type="button" class="quiet" id="preview-close">Fermer</button>
+  </header>
+  <div id="preview-content"></div>
+</dialog>
+
+<noscript><p class="error">Cette page a besoin de JavaScript pour déchiffrer le conteneur.</p></noscript>
+<script type="text/plain" id="worker-source">{{WORKER}}</script>
+<script>{{SCRIPT}}</script>
+</body>
+</html>

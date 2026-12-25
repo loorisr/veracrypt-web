@@ -1,0 +1,24 @@
+{
+  "name": "veracrypt-web",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Page web statique pour ouvrir un conteneur VeraCrypt (AES) en lecture seule, entièrement dans le navigateur.",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "build:wasm": "asc assembly/argon2id.ts -o build/argon2id.wasm -O3 --noAssert --runtime stub --importMemory --initialMemory 1 --enable simd",
+    "build": "npm run build:wasm && node scripts/build.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "npm run build:wasm && node --test 'test/*.test.ts'",
+    "test:e2e": "npm run build && node test/e2e.ts"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.8",
+    "assemblyscript": "0.28.21",
+    "esbuild": "0.28.2",
+    "playwright": "1.63.0",
+    "typescript": "7.1.2"
+  }
+}
