@@ -2,6 +2,7 @@
   "name": "veracrypt-web",
   "version": "1.0.0",
   "private": true,
+  "license": "MIT",
   "type": "module",
   "description": "Page web statique pour ouvrir un conteneur VeraCrypt (AES) en lecture seule, entièrement dans le navigateur.",
   "engines": {

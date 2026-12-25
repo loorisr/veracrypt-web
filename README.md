@@ -60,4 +60,6 @@ Pour publier sur GitHub Pages, choisissez le dossier `/docs` de la branche dans 
 | `src/ui/` | Interface |
 | `test/fixtures/` | Images et conteneurs de test, créés avec VeraCrypt 1.26.29, mkntfs et ntfs-3g par `scripts/make-fixtures.sh` |
 
-Projet indépendant, sans lien avec les auteurs de VeraCrypt.
+## Licence
+
+[MIT](LICENSE). Projet indépendant, sans lien avec les auteurs de VeraCrypt.
