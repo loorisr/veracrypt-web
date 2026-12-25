@@ -36,6 +36,12 @@
       </div>
     </div>
 
+    <div class="field" id="keyfiles-field" role="group" aria-labelledby="keyfiles-label">
+      <span id="keyfiles-label"><b>Fichiers-clés</b> <small>(facultatif, plusieurs possibles)</small></span>
+      <ul id="keyfile-list" hidden></ul>
+      <label class="file-button">Ajouter des fichiers-clés<input type="file" id="keyfiles" multiple></label>
+    </div>
+
     <details>
       <summary>Options</summary>
       <div class="field">
@@ -50,10 +56,6 @@
       <div class="field">
         <label for="pim">PIM</label>
         <input type="text" id="pim" inputmode="numeric" autocomplete="off" placeholder="Valeur par défaut">
-      </div>
-      <div class="field">
-        <label for="keyfiles">Fichiers-clés</label>
-        <input type="file" id="keyfiles" multiple>
       </div>
       <label class="check"><input type="checkbox" id="backup"> Utiliser l’en-tête de secours, si l’en-tête principal est endommagé</label>
     </details>
@@ -77,6 +79,7 @@
       <li>Systèmes de fichiers FAT et exFAT. Pour les autres, vous pouvez exporter l’image déchiffrée.</li>
     </ul>
     <h2>À savoir</h2>
+    <p>Un clic sur un fichier l’ouvre dans un onglet si le navigateur sait l’afficher, sinon le télécharge. « Verrouiller » ferme aussi ces onglets.</p>
     <p>Les fichiers que vous téléchargez sont enregistrés en clair. Un navigateur ne garantit pas l’effacement des clés en mémoire : sur un ordinateur partagé, fermez-le après usage.</p>
     <p>Projet indépendant, sans lien avec les auteurs de VeraCrypt.</p>
   </section>
@@ -119,15 +122,6 @@
   <progress id="transfer-bar" max="1"></progress>
   <button type="button" class="quiet" id="transfer-cancel">Annuler</button>
 </div>
-
-<dialog id="preview" aria-labelledby="preview-name">
-  <header>
-    <h2 id="preview-name"></h2>
-    <button type="button" id="preview-download">Télécharger</button>
-    <button type="button" class="quiet" id="preview-close">Fermer</button>
-  </header>
-  <div id="preview-content"></div>
-</dialog>
 
 <noscript><p class="error">Cette page a besoin de JavaScript pour déchiffrer le conteneur.</p></noscript>
 <script type="text/plain" id="worker-source">{{WORKER}}</script>

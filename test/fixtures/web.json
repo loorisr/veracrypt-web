@@ -1,0 +1,18 @@
+{
+ "page.html": {
+  "size": 133,
+  "sha256": "75f8c7c9ae836f3a52f99895b422559db432d2c8319665bd22fca43c223e2f1f"
+ },
+ "dessin.svg": {
+  "size": 135,
+  "sha256": "78d844a1c778b9372911094f0648a95654d40ea01e639492c77331966d07ab83"
+ },
+ "son.wav": {
+  "size": 8044,
+  "sha256": "c14120d4b3a182be5dd6f88ecc2da904c4f0a8376cf560e1323da35317630805"
+ },
+ "constructor": {
+  "size": 57,
+  "sha256": "4466477fd185f28b5d2ca38fc2dcea8f7aa8da02868697f04304ce42a525b7fa"
+ }
+}

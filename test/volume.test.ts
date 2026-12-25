@@ -18,7 +18,11 @@ async function check(volume: VeraCryptVolume, type: RegExp, label: string): Prom
   assert.ok(fs);
   assert.match(fs.type, type);
   assert.equal(fs.label, label);
-  assert.deepEqual(await readAll(fs).then(Object.entries).then((e) => e.sort()), Object.entries(manifest('small.json')).sort());
+  assert.deepEqual(sorted(await readAll(fs)), sorted(manifest('small.json')));
+}
+
+function sorted<T>(value: Record<string, T>): [string, T][] {
+  return Object.entries(value).sort(([a], [b]) => (a < b ? -1 : 1));
 }
 
 suite('conteneurs VeraCrypt', { concurrency: 4 }, () => {
@@ -41,6 +45,22 @@ suite('conteneurs VeraCrypt', { concurrency: 4 }, () => {
     assert.equal(volume.kdf, 'SHA-256');
     await check(volume, /^FAT/, 'COFFRE');
     await assert.rejects(open(fixture('sha256-keyfiles.hc'), { ...options, keyfiles: [] }), { code: 'bad-credentials' });
+  });
+
+  test('fichier-clé sans mot de passe', async () => {
+    const volume = await open(fixture('keyfile-only.hc'), { keyfiles: keyfiles.slice(0, 1) });
+    assert.deepEqual(await readAll((await openFileSystem(volume))!).then(sorted), sorted(manifest('web.json')));
+  });
+
+  test('fichier-clé de plus de 1 Mio et mot de passe de plus de 64 octets', async () => {
+    const blob = new Blob([Array.from({ length: 300_000 }, (_, i) => `${i + 1}\n`).join('')]);
+    const options = { password: 'é'.repeat(50), kdf: 'SHA-512' as const };
+    assert.equal((await open(fixture('long-password.hc'), { ...options, keyfiles: [{ name: 'gros.key', blob }] })).size, 300 * 1024 - 2 * 131072);
+  });
+
+  test('l’ordre des fichiers-clés n’a pas d’importance', async () => {
+    const options = { password: 'avec fichiers-clés', pim: 490, kdf: 'SHA-256' as const, keyfiles: keyfiles.toReversed() };
+    assert.equal((await open(fixture('sha256-keyfiles.hc'), options)).kdf, 'SHA-256');
   });
 
   test('volume caché : chaque mot de passe ouvre le sien', async () => {
@@ -79,6 +99,8 @@ suite('conteneurs VeraCrypt', { concurrency: 4 }, () => {
     await assert.rejects(open(fixture('sha512-fat.hc'), {}), { code: 'invalid-option' });
     await assert.rejects(open(fixture('sha512-fat.hc'), { password: 'x'.repeat(129) }), { code: 'invalid-option' });
     await assert.rejects(open(fixture('sha512-fat.hc'), { password: 'x', pim: -1 }), { code: 'invalid-option' });
+    const empty = { name: 'vide.key', blob: new Blob([]) };
+    await assert.rejects(open(fixture('sha512-fat.hc'), { password: 'x', keyfiles: [empty] }), /« vide.key » est vide/);
     await assert.rejects(open(new Uint8Array(1000), { password: 'x' }), { code: 'too-small' });
   });
 });

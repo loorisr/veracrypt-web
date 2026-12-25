@@ -4,8 +4,8 @@ import { type ZipEntry, zipStream } from '../core/zip.ts';
 import type { Entry, VolumeInfo } from '../protocol.ts';
 import { VolumeClient } from './client.ts';
 import { formatDate, formatSize } from './format.ts';
-import { createPreview, type Preview } from './preview.ts';
 import { chooseDestination, MEMORY_WARNING_SIZE } from './save.ts';
+import { closeTabs, openInTab, viewableType } from './tabs.ts';
 
 interface Folder {
   id: number;
@@ -27,8 +27,8 @@ const MAX_DEPTH = 100; // protège des répertoires en boucle dans un volume alt
 let session: Session | null = null;
 let opening: VolumeClient | null = null;
 let containerFile: File | null = null;
+let keyfiles: File[] = [];
 let transfer: AbortController | null = null;
-let preview: Preview | null = null;
 let sort: { key: SortKey; descending: boolean } = { key: 'name', descending: false };
 
 function $<T extends HTMLElement = HTMLElement>(id: string): T {
@@ -56,6 +56,29 @@ function chooseContainer(file: File | undefined): void {
   $('drop').classList.add('chosen');
   showError('unlock-error', null);
   $('password').focus();
+}
+
+function addKeyfiles(files: Iterable<File>): void {
+  const same = (a: File, b: File) => a.name === b.name && a.size === b.size && a.lastModified === b.lastModified;
+  for (const file of files) if (!keyfiles.some((other) => same(file, other))) keyfiles.push(file);
+  renderKeyfiles();
+}
+
+function renderKeyfiles(): void {
+  const items = keyfiles.map((file) => {
+    const name = document.createElement('span');
+    name.textContent = file.name;
+    const remove = button('Retirer', 'quiet', () => {
+      keyfiles = keyfiles.filter((other) => other !== file);
+      renderKeyfiles();
+    });
+    remove.ariaLabel = `Retirer ${file.name}`;
+    const item = document.createElement('li');
+    item.append(name, remove);
+    return item;
+  });
+  $('keyfile-list').replaceChildren(...items);
+  $('keyfile-list').hidden = items.length === 0;
 }
 
 function setOpening(active: boolean): void {
@@ -91,7 +114,7 @@ async function unlock(): Promise<void> {
   try {
     const info = await client.open(file, {
       password: $<HTMLInputElement>('password').value,
-      keyfiles: [...($<HTMLInputElement>('keyfiles').files ?? [])].map((blob) => ({ name: blob.name, blob })),
+      keyfiles: keyfiles.map((blob) => ({ name: blob.name, blob })),
       pim: Number(pim),
       kdf: ($<HTMLSelectElement>('kdf').value || null) as KdfName | null,
       useBackupHeaders: $<HTMLInputElement>('backup').checked,
@@ -111,6 +134,8 @@ function resetForm(): void {
   $<HTMLFormElement>('unlock-form').reset();
   hidePassword();
   containerFile = null;
+  keyfiles = [];
+  renderKeyfiles();
   $('container-name').textContent = 'Choisir un conteneur';
   $('container-hint').textContent = 'ou le déposer ici';
   $('drop').classList.remove('chosen');
@@ -124,7 +149,7 @@ function hidePassword(): void {
 
 function lock(): void {
   transfer?.abort();
-  closePreview();
+  closeTabs();
   session?.client.close();
   session = null;
   $('entries').replaceChildren();
@@ -234,8 +259,9 @@ function renderEntry(entry: Entry): HTMLTableRowElement {
 
   const open = button('', 'entry', () => {
     if (entry.isDirectory) void openFolder([...session!.path, { id: entry.id, name: entry.name }], true);
-    else void openPreview(entry);
+    else void openFile(entry);
   });
+  if (!entry.isDirectory) open.title = viewableType(entry) ? 'Ouvrir dans un onglet' : 'Télécharger';
   open.append(icon(entry.isDirectory ? 'folder' : 'file'), entry.name);
   row.insertCell().append(open);
 
@@ -274,41 +300,16 @@ function icon(name: 'folder' | 'file' | 'download'): SVGSVGElement {
   return svg;
 }
 
-// ---------------------------------------------------------------- Aperçu
-
-async function openPreview(entry: Entry): Promise<void> {
-  const current = session;
-  if (!current) return;
-  const dialog = $<HTMLDialogElement>('preview');
-  const status = document.createElement('p');
-  status.className = 'preview-message';
-  status.textContent = 'Déchiffrement…';
-  $('preview-name').textContent = entry.name;
-  $('preview-content').replaceChildren(status);
-  $('preview-download').onclick = () => void downloadFile(entry);
-  dialog.showModal();
+async function openFile(entry: Entry): Promise<void> {
+  const { client } = session!;
+  const type = viewableType(entry);
+  if (!type) return downloadFile(entry);
+  showError('folder-error', null);
   try {
-    const created = await createPreview(current.client, entry);
-    if (!dialog.open || !status.isConnected) {
-      created.dispose(); // fermé ou remplacé entre-temps
-      return;
-    }
-    preview = created;
-    $('preview-content').replaceChildren(created.element);
+    await openInTab(client, entry, type);
   } catch (error) {
-    if (!isAbort(error)) status.textContent = (error as Error).message;
+    if (!isAbort(error)) showError('folder-error', error);
   }
-}
-
-function closePreview(): void {
-  $<HTMLDialogElement>('preview').close();
-}
-
-function disposePreview(): void {
-  preview?.dispose();
-  preview = null;
-  $('preview-name').textContent = '';
-  $('preview-content').replaceChildren();
 }
 
 // ---------------------------------------------------------------- Téléchargements
@@ -419,6 +420,11 @@ $('unlock-form').addEventListener('submit', (event) => {
 });
 $('cancel').onclick = () => opening?.close();
 $('container').onchange = () => chooseContainer($<HTMLInputElement>('container').files?.[0]);
+$('keyfiles').onchange = () => {
+  const input = $<HTMLInputElement>('keyfiles');
+  addKeyfiles(input.files ?? []);
+  input.value = ''; // permet de choisir à nouveau un fichier retiré
+};
 $('reveal').onclick = () => {
   const field = $<HTMLInputElement>('password');
   if (field.type === 'text') {
@@ -430,17 +436,29 @@ $('reveal').onclick = () => {
   }
 };
 
+/** Zone visée par un glisser-déposer : les fichiers-clés, ou le conteneur partout ailleurs. */
+function dropZone(event: DragEvent): HTMLElement {
+  return (event.target as Element).closest<HTMLElement>('#keyfiles-field') ?? $('drop');
+}
+
+function highlightDropZone(zone: HTMLElement | null): void {
+  for (const id of ['drop', 'keyfiles-field']) $(id).classList.toggle('over', $(id) === zone);
+}
+
 document.addEventListener('dragover', (event) => {
   event.preventDefault(); // sinon le navigateur ouvrirait le fichier déposé
-  $('drop').classList.add('over');
+  highlightDropZone(dropZone(event));
 });
 document.addEventListener('dragleave', (event) => {
-  if (!event.relatedTarget) $('drop').classList.remove('over');
+  if (!event.relatedTarget) highlightDropZone(null);
 });
 document.addEventListener('drop', (event) => {
   event.preventDefault();
-  $('drop').classList.remove('over');
-  if (!session && !opening) chooseContainer(event.dataTransfer?.files[0]);
+  highlightDropZone(null);
+  if (session || opening) return;
+  const files = event.dataTransfer?.files ?? [];
+  if (dropZone(event) === $('drop')) chooseContainer(files[0]);
+  else addKeyfiles(files);
 });
 
 $('lock').onclick = lock;
@@ -457,12 +475,6 @@ for (const th of document.querySelectorAll<HTMLElement>('th[data-sort]')) {
     renderEntries();
   };
 }
-
-$('preview-close').onclick = closePreview;
-$('preview').addEventListener('close', disposePreview);
-$('preview').addEventListener('click', (event) => {
-  if (event.target === event.currentTarget) closePreview(); // clic sur le fond
-});
 
 // Le bouton « Précédent » remonte d'un dossier au lieu de quitter la page.
 window.addEventListener('popstate', (event) => {

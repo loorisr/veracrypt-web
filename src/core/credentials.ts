@@ -26,7 +26,13 @@ export async function buildSecret(password: string, keyfiles: readonly Keyfile[]
   encoded.fill(0);
   for (const { name, blob } of keyfiles) {
     if (blob.size === 0) throw new ContainerError('invalid-option', `Le fichier-clé « ${name} » est vide.`);
-    mixKeyfile(pool, new Uint8Array(await blob.slice(0, KEYFILE_MAX_BYTES).arrayBuffer()));
+    let data: ArrayBuffer;
+    try {
+      data = await blob.slice(0, KEYFILE_MAX_BYTES).arrayBuffer();
+    } catch {
+      throw new ContainerError('invalid-option', `Lecture du fichier-clé « ${name} » impossible : ajoutez-le à nouveau.`);
+    }
+    mixKeyfile(pool, new Uint8Array(data));
   }
   return pool;
 }

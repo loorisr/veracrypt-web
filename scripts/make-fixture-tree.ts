@@ -4,7 +4,7 @@ import { mkdirSync, utimesSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { crc32, deflateSync } from 'node:zlib';
 
-const [full, small, out] = process.argv.slice(2) as [string, string, string];
+const [work, out] = process.argv.slice(2) as [string, string];
 const DATE = new Date('2026-03-14T15:09:26Z');
 
 /** Contenu compressible mais différent dans chaque bloc de 16 octets. */
@@ -59,6 +59,24 @@ function pdf(): Buffer {
   return Buffer.from(body, 'latin1');
 }
 
+/** Une seconde de son grave, en 8 bits mono. */
+function wav(): Buffer {
+  const header = Buffer.alloc(44);
+  header.write('RIFF', 0, 'latin1');
+  header.writeUInt32LE(36 + 8000, 4);
+  header.write('WAVEfmt ', 8, 'latin1');
+  header.writeUInt32LE(16, 16);
+  header.writeUInt16LE(1, 20); // PCM
+  header.writeUInt16LE(1, 22);
+  header.writeUInt32LE(8000, 24);
+  header.writeUInt32LE(8000, 28);
+  header.writeUInt16LE(1, 32);
+  header.writeUInt16LE(8, 34);
+  header.write('data', 36, 'latin1');
+  header.writeUInt32LE(8000, 40);
+  return Buffer.concat([header, Buffer.from(Array.from({ length: 8000 }, (_, i) => 128 + 60 * Math.sin(i / 6)))]);
+}
+
 const text = 'Bonjour depuis un conteneur chiffré.\nAccents : éàüç — euro : €\n';
 const smallFiles: Record<string, Buffer> = {
   'Lisez-moi.txt': Buffer.from(text),
@@ -78,20 +96,29 @@ const fullFiles: Record<string, Buffer> = {
 };
 for (let i = 0; i < 150; i++) fullFiles[`beaucoup/fichier numéro ${String(i).padStart(3, '0')}.txt`] = Buffer.from(`fichier ${i}\n`);
 
-function write(root: string, files: Record<string, Buffer>, manifest: string): void {
+const attack = '<script xmlns="http://www.w3.org/1999/xhtml">document.title = "SCRIPT EXÉCUTÉ"</script>';
+const webFiles: Record<string, Buffer> = {
+  'page.html': Buffer.from(`<!doctype html><title>page</title>${attack}<p>Contenu`),
+  'dessin.svg': Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg">${attack}</svg>`),
+  'son.wav': wav(),
+  'constructor': Buffer.from('nom sans extension, qui existe sur tout objet JavaScript\n'),
+};
+
+function write(name: string, files: Record<string, Buffer>): void {
   const entries: Record<string, { size: number; sha256: string }> = {};
   for (const [path, data] of Object.entries(files)) {
-    const target = join(root, path);
+    const target = join(work, name, path);
     mkdirSync(dirname(target), { recursive: true });
     writeFileSync(target, data);
     utimesSync(target, DATE, DATE);
     entries[path] = { size: data.length, sha256: createHash('sha256').update(data).digest('hex') };
   }
-  writeFileSync(join(out, manifest), `${JSON.stringify(entries, null, 1)}\n`);
+  writeFileSync(join(out, `${name}.json`), `${JSON.stringify(entries, null, 1)}\n`);
 }
 
-write(full, fullFiles, 'full.json');
-write(small, smallFiles, 'small.json');
+write('full', fullFiles);
+write('small', smallFiles);
+write('web', webFiles);
 // Fichiers-clés : un court, un plus long que le réservoir de 64 octets.
 writeFileSync(join(out, 'cle-1.key'), 'petit fichier-clé');
 writeFileSync(join(out, 'cle-2.key'), pattern(5000));

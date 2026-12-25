@@ -2,7 +2,7 @@
 <html lang="fr">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-nbcrR3yOuHbmic8KfllyqEnO1g71BsWG3ca0yvqmjPc=' 'wasm-unsafe-eval'; style-src 'sha256-ZfhRLfC2kcsxUECfRUoe0odzOcZy/tCZNG3WZEWN2T0='; worker-src blob:; img-src blob: data:; frame-src blob:; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-NrJvX5OSGBeCMUw1RqDZXWQswhkoqxGPADkKQh6IQCs=' 'wasm-unsafe-eval'; style-src 'sha256-ynD0HZSXQJp3srD8r1mA/NdpWaRc3LH0q9/+re9ArsQ='; worker-src blob:; img-src blob: data:; media-src blob:; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
 <meta name="color-scheme" content="light dark">
@@ -82,7 +82,8 @@ progress { width: 100%; height: .5rem; accent-color: var(--accent); }
 
 form { display: grid; gap: 1.1rem; margin-top: 1.75rem; }
 .field { display: grid; gap: .3rem; }
-.field > label { font-weight: 550; }
+.field > label:not(.file-button), .field b { font-weight: 550; }
+.field small { color: var(--muted); font-size: .9rem; }
 
 .drop {
   position: relative;
@@ -104,6 +105,15 @@ form { display: grid; gap: 1.1rem; margin-top: 1.75rem; }
 .drop.chosen { border-style: solid; border-color: var(--accent); }
 
 .password { display: flex; gap: .4rem; }
+
+#keyfiles-field.over .file-button { border-color: var(--accent); background: var(--hover); }
+#keyfile-list { display: grid; padding: 0; list-style: none; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
+#keyfile-list li { display: flex; align-items: center; justify-content: space-between; gap: .5rem; padding: .15rem .15rem .15rem .65rem; overflow-wrap: anywhere; }
+#keyfile-list li + li { border-top: 1px solid var(--line); }
+.file-button { position: relative; justify-self: start; padding: .45rem .9rem; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); cursor: pointer; overflow: hidden; }
+.file-button:hover { background: var(--hover); }
+.file-button:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+.file-button input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
 
 details { border: 1px solid var(--line); border-radius: var(--radius); }
 summary { padding: .55rem .8rem; cursor: pointer; }
@@ -178,33 +188,6 @@ td.size, td.date { color: var(--muted); }
 #transfer progress { grid-row: 2; }
 #transfer button { grid-row: 1 / 3; grid-column: 2; }
 
-/* Aperçu */
-
-#preview {
-  width: min(60rem, 100vw - 2rem);
-  height: min(52rem, 100dvh - 2rem);
-  max-width: none;
-  max-height: none;
-  padding: 0;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  background: var(--surface);
-  color: var(--text);
-}
-#preview[open] { display: flex; flex-direction: column; }
-#preview::backdrop { background: rgb(0 0 0 / .5); }
-#preview header { display: flex; align-items: center; gap: .5rem; padding: .6rem .8rem; border-bottom: 1px solid var(--line); }
-#preview h2 { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-#preview-content { flex: 1; min-height: 0; display: grid; }
-#preview-content > * { min-width: 0; min-height: 0; }
-.preview-text { display: flex; flex-direction: column; }
-.preview-text p { padding: .5rem 1rem; color: var(--muted); border-bottom: 1px solid var(--line); }
-.preview-text pre { flex: 1; margin: 0; padding: 1rem; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font: .9rem/1.5 ui-monospace, monospace; }
-.preview-image { display: grid; place-items: center; padding: 1rem; overflow: auto; }
-.preview-image img { max-width: 100%; max-height: 100%; min-height: 0; object-fit: contain; }
-.preview-pdf { width: 100%; height: 100%; border: 0; }
-.preview-message { display: grid; place-items: center; padding: 2rem; color: var(--muted); text-align: center; }
-
 @media (max-width: 40rem) {
   .date { display: none; }
   #explorer { padding-inline: .75rem; }
@@ -237,6 +220,12 @@ td.size, td.date { color: var(--muted); }
       </div>
     </div>
 
+    <div class="field" id="keyfiles-field" role="group" aria-labelledby="keyfiles-label">
+      <span id="keyfiles-label"><b>Fichiers-clés</b> <small>(facultatif, plusieurs possibles)</small></span>
+      <ul id="keyfile-list" hidden></ul>
+      <label class="file-button">Ajouter des fichiers-clés<input type="file" id="keyfiles" multiple></label>
+    </div>
+
     <details>
       <summary>Options</summary>
       <div class="field">
@@ -251,10 +240,6 @@ td.size, td.date { color: var(--muted); }
       <div class="field">
         <label for="pim">PIM</label>
         <input type="text" id="pim" inputmode="numeric" autocomplete="off" placeholder="Valeur par défaut">
-      </div>
-      <div class="field">
-        <label for="keyfiles">Fichiers-clés</label>
-        <input type="file" id="keyfiles" multiple>
       </div>
       <label class="check"><input type="checkbox" id="backup"> Utiliser l’en-tête de secours, si l’en-tête principal est endommagé</label>
     </details>
@@ -278,6 +263,7 @@ td.size, td.date { color: var(--muted); }
       <li>Systèmes de fichiers FAT et exFAT. Pour les autres, vous pouvez exporter l’image déchiffrée.</li>
     </ul>
     <h2>À savoir</h2>
+    <p>Un clic sur un fichier l’ouvre dans un onglet si le navigateur sait l’afficher, sinon le télécharge. « Verrouiller » ferme aussi ces onglets.</p>
     <p>Les fichiers que vous téléchargez sont enregistrés en clair. Un navigateur ne garantit pas l’effacement des clés en mémoire : sur un ordinateur partagé, fermez-le après usage.</p>
     <p>Projet indépendant, sans lien avec les auteurs de VeraCrypt.</p>
   </section>
@@ -320,15 +306,6 @@ td.size, td.date { color: var(--muted); }
   <progress id="transfer-bar" max="1"></progress>
   <button type="button" class="quiet" id="transfer-cancel">Annuler</button>
 </div>
-
-<dialog id="preview" aria-labelledby="preview-name">
-  <header>
-    <h2 id="preview-name"></h2>
-    <button type="button" id="preview-download">Télécharger</button>
-    <button type="button" class="quiet" id="preview-close">Fermer</button>
-  </header>
-  <div id="preview-content"></div>
-</dialog>
 
 <noscript><p class="error">Cette page a besoin de JavaScript pour déchiffrer le conteneur.</p></noscript>
 <script type="text/plain" id="worker-source">"use strict";
@@ -979,7 +956,13 @@ td.size, td.date { color: var(--muted); }
     encoded.fill(0);
     for (const { name, blob } of keyfiles) {
       if (blob.size === 0) throw new ContainerError("invalid-option", `Le fichier-clé « ${name} » est vide.`);
-      mixKeyfile(pool, new Uint8Array(await blob.slice(0, KEYFILE_MAX_BYTES).arrayBuffer()));
+      let data;
+      try {
+        data = await blob.slice(0, KEYFILE_MAX_BYTES).arrayBuffer();
+      } catch {
+        throw new ContainerError("invalid-option", `Lecture du fichier-clé « ${name} » impossible : ajoutez-le à nouveau.`);
+      }
+      mixKeyfile(pool, new Uint8Array(data));
     }
     return pool;
   }
@@ -1574,15 +1557,15 @@ td.size, td.date { color: var(--muted); }
         this.#worker.postMessage({ seq, type, params });
       });
     }
-    #receive(message2) {
-      if ("progress" in message2) {
-        this.#onProgress(message2.progress);
+    #receive(message) {
+      if ("progress" in message) {
+        this.#onProgress(message.progress);
         return;
       }
-      const pending = this.#pending.get(message2.seq);
-      this.#pending.delete(message2.seq);
-      if (message2.ok) pending?.resolve(message2.result);
-      else pending?.reject(new Error(message2.message));
+      const pending = this.#pending.get(message.seq);
+      this.#pending.delete(message.seq);
+      if (message.ok) pending?.resolve(message.result);
+      else pending?.reject(new Error(message.message));
     }
     #fail(reason) {
       for (const { reject } of this.#pending.values()) reject(reason);
@@ -1605,88 +1588,6 @@ td.size, td.date { color: var(--muted); }
   }
   function formatDate(modified) {
     return modified === null || Number.isNaN(modified) ? "" : DATE.format(modified);
-  }
-
-  // src/ui/preview.ts
-  var IMAGE_TYPES = {
-    png: "image/png",
-    jpg: "image/jpeg",
-    jpeg: "image/jpeg",
-    gif: "image/gif",
-    webp: "image/webp",
-    avif: "image/avif",
-    bmp: "image/bmp",
-    ico: "image/x-icon",
-    svg: "image/svg+xml"
-  };
-  var MAX_MEDIA_SIZE = 200 * 1024 * 1024;
-  var MAX_TEXT_SIZE = 1024 * 1024;
-  async function createPreview(client, entry) {
-    const extension = entry.name.split(".").pop().toLowerCase();
-    const imageType = IMAGE_TYPES[extension];
-    if (extension === "pdf" && !navigator.pdfViewerEnabled) {
-      return message("Ce navigateur ne sait pas afficher les PDF dans une page. Téléchargez le fichier pour l’ouvrir.");
-    }
-    if (imageType || extension === "pdf") {
-      if (entry.size > MAX_MEDIA_SIZE) return message(`Fichier trop volumineux pour un aperçu (${formatSize(entry.size)}).`);
-      const parts = [];
-      for await (const chunk of client.stream(entry.id, entry.size)) parts.push(chunk);
-      const url = URL.createObjectURL(new Blob(parts, { type: imageType ?? "application/pdf" }));
-      return imageType ? image(url, entry.name) : pdf(url, entry.name);
-    }
-    const bytes = await client.read(entry.id, 0, Math.min(entry.size, MAX_TEXT_SIZE));
-    const truncated = entry.size > bytes.length;
-    const text = decodeText(bytes, truncated);
-    if (text === null) return message("Pas d’aperçu pour ce type de fichier.");
-    const element = document.createElement("div");
-    element.className = "preview-text";
-    const pre = document.createElement("pre");
-    pre.textContent = text;
-    pre.tabIndex = 0;
-    if (truncated) element.append(paragraph(`Début du fichier seulement (${formatSize(bytes.length)} sur ${formatSize(entry.size)}).`));
-    element.append(pre);
-    return { element, dispose() {
-    } };
-  }
-  function image(url, name) {
-    const element = document.createElement("div");
-    element.className = "preview-image";
-    const img = document.createElement("img");
-    img.alt = name;
-    img.onerror = () => element.replaceChildren(paragraph("Le navigateur ne sait pas afficher cette image."));
-    img.src = url;
-    element.append(img);
-    return { element, dispose: () => URL.revokeObjectURL(url) };
-  }
-  function pdf(url, name) {
-    const element = document.createElement("iframe");
-    element.className = "preview-pdf";
-    element.title = name;
-    element.src = url;
-    return { element, dispose: () => URL.revokeObjectURL(url) };
-  }
-  function message(text) {
-    const element = document.createElement("div");
-    element.className = "preview-message";
-    element.append(paragraph(text));
-    return { element, dispose() {
-    } };
-  }
-  function paragraph(text) {
-    const p = document.createElement("p");
-    p.textContent = text;
-    return p;
-  }
-  function decodeText(bytes, truncated) {
-    if (bytes[0] === 255 && bytes[1] === 254) return new TextDecoder("utf-16le").decode(bytes);
-    if (bytes[0] === 254 && bytes[1] === 255) return new TextDecoder("utf-16be").decode(bytes);
-    if (bytes.includes(0)) return null;
-    try {
-      return new TextDecoder("utf-8", { fatal: true }).decode(bytes, { stream: truncated });
-    } catch {
-      const control = bytes.filter((byte) => byte < 32 && byte !== 9 && byte !== 10 && byte !== 12 && byte !== 13).length;
-      return control > bytes.length / 100 ? null : new TextDecoder("windows-1252").decode(bytes);
-    }
   }
 
   // src/ui/save.ts
@@ -1755,13 +1656,119 @@ td.size, td.date { color: var(--muted); }
     }
   };
 
+  // src/ui/tabs.ts
+  var TYPES = /* @__PURE__ */ new Map();
+  var register = (type, extensions) => extensions.split(" ").forEach((extension) => TYPES.set(extension, type));
+  register("text/plain", "txt md log csv tsv json xml html htm svg css js ts py c h cpp java sh bat ps1 sql ini cfg conf yml yaml toml tex srt vtt");
+  register("application/pdf", "pdf");
+  register("image/png", "png");
+  register("image/jpeg", "jpg jpeg jfif");
+  register("image/gif", "gif");
+  register("image/webp", "webp");
+  register("image/avif", "avif");
+  register("image/bmp", "bmp");
+  register("image/x-icon", "ico");
+  register("audio/mpeg", "mp3");
+  register("audio/mp4", "m4a");
+  register("audio/ogg", "ogg oga opus");
+  register("audio/wav", "wav");
+  register("audio/flac", "flac");
+  register("video/mp4", "mp4 m4v");
+  register("video/webm", "webm");
+  register("video/quicktime", "mov");
+  var MAX_SIZE = 1024 ** 3;
+  var player = document.createElement("video");
+  var tabs = [];
+  function viewableType({ name, size }) {
+    const type = TYPES.get(name.slice(name.lastIndexOf(".") + 1).toLowerCase());
+    if (!type || size > MAX_SIZE) return null;
+    if (type === "application/pdf" && !navigator.pdfViewerEnabled) return null;
+    if (/^(audio|video)\//.test(type) && !player.canPlayType(type)) return null;
+    return type;
+  }
+  async function openInTab(client, entry, type) {
+    releaseClosedTabs();
+    const target = window.open("", "_blank");
+    if (!target) {
+      throw new Error("Le navigateur a bloqué l’ouverture de l’onglet. Autorisez les fenêtres pour cette page, ou téléchargez le fichier.");
+    }
+    const tab = { window: target, url: null };
+    tabs.push(tab);
+    try {
+      const { document: page } = target;
+      page.title = entry.name;
+      page.documentElement.style.colorScheme = "light dark";
+      page.body.style.font = "16px system-ui, sans-serif";
+      page.body.textContent = "Déchiffrement…";
+      const parts = [];
+      for await (const chunk of client.stream(entry.id, entry.size)) {
+        if (target.closed) return;
+        parts.push(chunk);
+      }
+      const fullType = type === "text/plain" ? `${type};charset=${guessCharset(parts[0])}` : type;
+      tab.url = URL.createObjectURL(new Blob(parts, { type: fullType }));
+      show(target, tab.url, type);
+    } catch (error) {
+      target.close();
+      throw error;
+    }
+  }
+  function closeTabs() {
+    for (const tab of tabs) {
+      tab.window.close();
+      if (tab.url) URL.revokeObjectURL(tab.url);
+    }
+    tabs = [];
+  }
+  function releaseClosedTabs() {
+    tabs = tabs.filter((tab) => {
+      if (tab.window.closed && tab.url) URL.revokeObjectURL(tab.url);
+      return !tab.window.closed;
+    });
+  }
+  function show(target, url, type) {
+    const kind = type.split("/")[0];
+    if (kind !== "image" && kind !== "audio" && kind !== "video") {
+      target.location.replace(url);
+      return;
+    }
+    const { body } = target.document;
+    const element = target.document.createElement(kind === "image" ? "img" : kind);
+    Object.assign(body.style, { margin: "0", minHeight: "100dvh", display: "grid", placeItems: "safe center" });
+    if (element.localName === "img") {
+      let fitted = false;
+      element.onclick = () => {
+        fitted = !fitted;
+        Object.assign(element.style, {
+          maxWidth: fitted ? "100vw" : "none",
+          maxHeight: fitted ? "100dvh" : "none",
+          cursor: fitted ? "zoom-in" : "zoom-out"
+        });
+      };
+      element.click();
+    } else {
+      element.controls = true;
+      Object.assign(element.style, { maxWidth: "100vw", maxHeight: "100dvh" });
+    }
+    element.src = url;
+    body.replaceChildren(element);
+  }
+  function guessCharset(start) {
+    try {
+      new TextDecoder("utf-8", { fatal: true }).decode(start, { stream: true });
+      return "utf-8";
+    } catch {
+      return "windows-1252";
+    }
+  }
+
   // src/ui/main.ts
   var MAX_DEPTH = 100;
   var session = null;
   var opening = null;
   var containerFile = null;
+  var keyfiles = [];
   var transfer = null;
-  var preview = null;
   var sort = { key: "name", descending: false };
   function $(id) {
     return document.getElementById(id);
@@ -1783,6 +1790,27 @@ td.size, td.date { color: var(--muted); }
     $("drop").classList.add("chosen");
     showError("unlock-error", null);
     $("password").focus();
+  }
+  function addKeyfiles(files) {
+    const same = (a, b) => a.name === b.name && a.size === b.size && a.lastModified === b.lastModified;
+    for (const file of files) if (!keyfiles.some((other) => same(file, other))) keyfiles.push(file);
+    renderKeyfiles();
+  }
+  function renderKeyfiles() {
+    const items = keyfiles.map((file) => {
+      const name = document.createElement("span");
+      name.textContent = file.name;
+      const remove = button("Retirer", "quiet", () => {
+        keyfiles = keyfiles.filter((other) => other !== file);
+        renderKeyfiles();
+      });
+      remove.ariaLabel = `Retirer ${file.name}`;
+      const item = document.createElement("li");
+      item.append(name, remove);
+      return item;
+    });
+    $("keyfile-list").replaceChildren(...items);
+    $("keyfile-list").hidden = items.length === 0;
   }
   function setOpening(active) {
     $("unlock-progress").hidden = !active;
@@ -1813,7 +1841,7 @@ td.size, td.date { color: var(--muted); }
     try {
       const info = await client.open(file, {
         password: $("password").value,
-        keyfiles: [...$("keyfiles").files ?? []].map((blob) => ({ name: blob.name, blob })),
+        keyfiles: keyfiles.map((blob) => ({ name: blob.name, blob })),
         pim: Number(pim),
         kdf: $("kdf").value || null,
         useBackupHeaders: $("backup").checked
@@ -1832,6 +1860,8 @@ td.size, td.date { color: var(--muted); }
     $("unlock-form").reset();
     hidePassword();
     containerFile = null;
+    keyfiles = [];
+    renderKeyfiles();
     $("container-name").textContent = "Choisir un conteneur";
     $("container-hint").textContent = "ou le déposer ici";
     $("drop").classList.remove("chosen");
@@ -1843,7 +1873,7 @@ td.size, td.date { color: var(--muted); }
   }
   function lock() {
     transfer?.abort();
-    closePreview();
+    closeTabs();
     session?.client.close();
     session = null;
     $("entries").replaceChildren();
@@ -1941,8 +1971,9 @@ td.size, td.date { color: var(--muted); }
     row.classList.toggle("hidden-entry", entry.hidden);
     const open = button("", "entry", () => {
       if (entry.isDirectory) void openFolder([...session.path, { id: entry.id, name: entry.name }], true);
-      else void openPreview(entry);
+      else void openFile(entry);
     });
+    if (!entry.isDirectory) open.title = viewableType(entry) ? "Ouvrir dans un onglet" : "Télécharger";
     open.append(icon(entry.isDirectory ? "folder" : "file"), entry.name);
     row.insertCell().append(open);
     const size = row.insertCell();
@@ -1976,37 +2007,16 @@ td.size, td.date { color: var(--muted); }
     svg.append(use);
     return svg;
   }
-  async function openPreview(entry) {
-    const current = session;
-    if (!current) return;
-    const dialog = $("preview");
-    const status = document.createElement("p");
-    status.className = "preview-message";
-    status.textContent = "Déchiffrement…";
-    $("preview-name").textContent = entry.name;
-    $("preview-content").replaceChildren(status);
-    $("preview-download").onclick = () => void downloadFile(entry);
-    dialog.showModal();
+  async function openFile(entry) {
+    const { client } = session;
+    const type = viewableType(entry);
+    if (!type) return downloadFile(entry);
+    showError("folder-error", null);
     try {
-      const created = await createPreview(current.client, entry);
-      if (!dialog.open || !status.isConnected) {
-        created.dispose();
-        return;
-      }
-      preview = created;
-      $("preview-content").replaceChildren(created.element);
+      await openInTab(client, entry, type);
     } catch (error) {
-      if (!isAbort(error)) status.textContent = error.message;
+      if (!isAbort(error)) showError("folder-error", error);
     }
-  }
-  function closePreview() {
-    $("preview").close();
-  }
-  function disposePreview() {
-    preview?.dispose();
-    preview = null;
-    $("preview-name").textContent = "";
-    $("preview-content").replaceChildren();
   }
   async function save(name, prepare) {
     const label = $("transfer-label");
@@ -2098,6 +2108,11 @@ td.size, td.date { color: var(--muted); }
   });
   $("cancel").onclick = () => opening?.close();
   $("container").onchange = () => chooseContainer($("container").files?.[0]);
+  $("keyfiles").onchange = () => {
+    const input = $("keyfiles");
+    addKeyfiles(input.files ?? []);
+    input.value = "";
+  };
   $("reveal").onclick = () => {
     const field = $("password");
     if (field.type === "text") {
@@ -2108,17 +2123,26 @@ td.size, td.date { color: var(--muted); }
       $("reveal").setAttribute("aria-pressed", "true");
     }
   };
+  function dropZone(event) {
+    return event.target.closest("#keyfiles-field") ?? $("drop");
+  }
+  function highlightDropZone(zone) {
+    for (const id of ["drop", "keyfiles-field"]) $(id).classList.toggle("over", $(id) === zone);
+  }
   document.addEventListener("dragover", (event) => {
     event.preventDefault();
-    $("drop").classList.add("over");
+    highlightDropZone(dropZone(event));
   });
   document.addEventListener("dragleave", (event) => {
-    if (!event.relatedTarget) $("drop").classList.remove("over");
+    if (!event.relatedTarget) highlightDropZone(null);
   });
   document.addEventListener("drop", (event) => {
     event.preventDefault();
-    $("drop").classList.remove("over");
-    if (!session && !opening) chooseContainer(event.dataTransfer?.files[0]);
+    highlightDropZone(null);
+    if (session || opening) return;
+    const files = event.dataTransfer?.files ?? [];
+    if (dropZone(event) === $("drop")) chooseContainer(files[0]);
+    else addKeyfiles(files);
   });
   $("lock").onclick = lock;
   $("export").onclick = () => void exportImage();
@@ -2134,11 +2158,6 @@ td.size, td.date { color: var(--muted); }
       renderEntries();
     };
   }
-  $("preview-close").onclick = closePreview;
-  $("preview").addEventListener("close", disposePreview);
-  $("preview").addEventListener("click", (event) => {
-    if (event.target === event.currentTarget) closePreview();
-  });
   window.addEventListener("popstate", (event) => {
     const depth = event.state?.depth ?? 0;
     if (session && depth > 0 && depth < session.path.length) void openFolder(session.path.slice(0, depth), false);

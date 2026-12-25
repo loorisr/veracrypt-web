@@ -26,14 +26,15 @@ const hash = (content: string) => `'sha256-${createHash('sha256').update(content
 const [script, worker] = await Promise.all([bundle('src/ui/main.ts'), bundle('src/worker.ts')]);
 const style = readFileSync(path('src/ui/styles.css'), 'utf8');
 
-// Aucune requête réseau n'est possible : tout ce qui n'est pas listé est interdit.
+// Aucune requête réseau n'est possible : tout ce qui n'est pas listé est interdit. Les onglets
+// ouverts par la page héritent de ces règles : aucun script venu du volume ne peut s'y exécuter.
 const csp = [
   "default-src 'none'",
   `script-src ${hash(script)} 'wasm-unsafe-eval'`,
   `style-src ${hash(style)}`,
   'worker-src blob:',
   'img-src blob: data:',
-  'frame-src blob:',
+  'media-src blob:',
   "base-uri 'none'",
   "form-action 'none'",
 ].join('; ');

@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Régénère test/fixtures avec le vrai VeraCrypt et les outils Linux habituels.
 # À lancer en root sur Linux, avec : veracrypt ≥ 1.26.29 (console), dosfstools, mtools,
-# exfatprogs, exfat-fuse. Les fixtures sont versionnées : ce script ne sert qu'à les refaire.
+# exfatprogs, exfat-fuse. Les fixtures sont versionnées : ce script ne sert qu'à les refaire,
+# toutes ou seulement celles dont le nom est donné : scripts/make-fixtures.sh fat16 hidden
 set -euo pipefail
 export TZ=UTC LC_ALL=C.UTF-8 MTOOLS_SKIP_CHECK=1
 
@@ -11,7 +12,10 @@ mnt="$work/mnt"
 mkdir -p "$out" "$mnt"
 trap 'mountpoint -q "$mnt" && fusermount -u "$mnt"; veracrypt --text --non-interactive -u >/dev/null 2>&1 || true; rm -rf "$work"' EXIT
 
-node "$(dirname "$0")/make-fixture-tree.ts" "$work/full" "$work/small" "$out"
+names=" $* "
+wanted() { [[ $names == '  ' || $names == *" $1 "* ]]; }
+
+node "$(dirname "$0")/make-fixture-tree.ts" "$work" "$out"
 
 # --- Remplissage ---------------------------------------------------------------------------
 
@@ -44,6 +48,7 @@ fill_exfat() { # périphérique bloc, arborescence
 # --- Images brutes (compressées) -------------------------------------------------------------
 
 raw() { # nom, taille, commande de formatage…
+  wanted "$1" || return 0
   local name=$1 size=$2 image="$work/$1.img"
   shift 2
   truncate -s "$size" "$image"
@@ -86,27 +91,35 @@ as_fat() { # mtools préfère un fichier : on vise celui que VeraCrypt expose de
   local volume
   volume=$(losetup --noheadings --output BACK-FILE "$1")
   mkfs.fat -n 'COFFRE' "$volume" >/dev/null
-  fill_fat "$volume" "$work/small"
+  fill_fat "$volume" "$work/${tree:-small}"
 }
 as_exfat() { mkfs.exfat -b 64K -c 4K -L 'Coffre' "$1" >/dev/null && fill_exfat "$1" "$work/small"; }
-
-create "$out/sha512-fat.hc" 1M --hash=SHA-512 --password='motdepasse' --pim=0 -k ''
-with_volume "$out/sha512-fat.hc" as_fat --password='motdepasse' --pim=0 -k ''
-
-create "$out/argon2id-exfat.hc" 2M --hash=Argon2id --password='pässwörd €' --pim=0 -k ''
-with_volume "$out/argon2id-exfat.hc" as_exfat --password='pässwörd €' --pim=0 -k ''
+container() { # nom, taille, remplissage (ou « vide »), options communes à la création et au montage…
+  wanted "$1" || return 0
+  local file="$out/$1.hc" size=$2 action=$3
+  shift 3
+  create "$file" "$size" "$@"
+  [[ $action == vide ]] || with_volume "$file" "$action" "$@"
+}
 
 keys="$out/cle-1.key,$out/cle-2.key"
-create "$out/sha256-keyfiles.hc" 1M --hash=SHA-256 --password='avec fichiers-clés' --pim=490 -k "$keys"
-with_volume "$out/sha256-keyfiles.hc" as_fat --password='avec fichiers-clés' --pim=490 -k "$keys"
+container sha512-fat 1M as_fat --hash=SHA-512 --password='motdepasse' --pim=0 -k ''
+container argon2id-exfat 2M as_exfat --hash=Argon2id --password='pässwörd €' --pim=0 -k ''
+container sha256-keyfiles 1M as_fat --hash=SHA-256 --password='avec fichiers-clés' --pim=490 -k "$keys"
+# Sans mot de passe ; contient des fichiers à ouvrir dans un onglet, dont des documents piégés.
+tree=web container keyfile-only 512K as_fat --hash=SHA-512 --password='' --pim=0 -k "$out/cle-1.key"
+# Mot de passe de plus de 64 octets (réservoir de 128) et fichier-clé au-delà du Mio lu par VeraCrypt.
+seq 300000 >"$work/gros.key"
+container long-password 300K vide --hash=SHA-512 --password="$(printf 'é%.0s' {1..50})" --pim=0 -k "$work/gros.key"
 
 # Volume caché : extérieur en SHA-512, caché en Argon2id avec un petit PIM (phrase longue exigée).
-hidden='phrase secrète du volume caché'
-create "$out/hidden.hc" 2M --hash=SHA-512 --password='volume extérieur' --pim=0 -k ''
-with_volume "$out/hidden.hc" as_fat --password='volume extérieur' --pim=0 -k ''
-"${vc[@]}" --create "$out/hidden.hc" --size=1M --encryption=AES --filesystem=none --volume-type=hidden \
-  --random-source=/dev/urandom --hash=Argon2id --password="$hidden" --pim=1 -k '' >/dev/null
-with_volume "$out/hidden.hc" as_fat --password="$hidden" --pim=1 -k ''
+if wanted hidden; then
+  hidden=(--hash=Argon2id --password='phrase secrète du volume caché' --pim=1 -k '')
+  container hidden 2M as_fat --hash=SHA-512 --password='volume extérieur' --pim=0 -k ''
+  "${vc[@]}" --create "$out/hidden.hc" --size=1M --encryption=AES --filesystem=none --volume-type=hidden \
+    --random-source=/dev/urandom "${hidden[@]}" >/dev/null
+  with_volume "$out/hidden.hc" as_fat "${hidden[@]}"
+fi
 
 chmod 644 "$out"/*
 ls -la "$out"
