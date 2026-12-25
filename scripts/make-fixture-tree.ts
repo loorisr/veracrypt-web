@@ -96,6 +96,23 @@ const fullFiles: Record<string, Buffer> = {
 };
 for (let i = 0; i < 150; i++) fullFiles[`beaucoup/fichier numéro ${String(i).padStart(3, '0')}.txt`] = Buffer.from(`fichier ${i}\n`);
 
+// NTFS : un fichier à trous, puis le même avec tant de trous que sa description occupe plusieurs
+// enregistrements, et un dossier où la compression est activée.
+const holes = Buffer.alloc(1_500_000);
+holes.write('au milieu', 700_000);
+holes.write('à la fin', holes.length - 9);
+const manyHoles = Buffer.alloc(3_000_000);
+for (let offset = 0; offset < manyHoles.length; offset += 8192) manyHoles.write(`position ${offset}`, offset);
+const ntfsFiles: Record<string, Buffer> = {
+  ...fullFiles,
+  'trous.bin': holes,
+  'mille trous.bin': manyHoles,
+  'compressé/gros.bin': pattern(300_001),
+  'compressé/dégradé.png': png(320, 200),
+  'compressé/trous.bin': holes,
+  'compressé/petit.txt': Buffer.from('trop court pour être compressé\n'),
+};
+
 const attack = '<script xmlns="http://www.w3.org/1999/xhtml">document.title = "SCRIPT EXÉCUTÉ"</script>';
 const webFiles: Record<string, Buffer> = {
   'page.html': Buffer.from(`<!doctype html><title>page</title>${attack}<p>Contenu`),
@@ -119,6 +136,7 @@ function write(name: string, files: Record<string, Buffer>): void {
 write('full', fullFiles);
 write('small', smallFiles);
 write('web', webFiles);
+write('ntfs', ntfsFiles);
 // Fichiers-clés : un court, un plus long que le réservoir de 64 octets.
 writeFileSync(join(out, 'cle-1.key'), 'petit fichier-clé');
 writeFileSync(join(out, 'cle-2.key'), pattern(5000));

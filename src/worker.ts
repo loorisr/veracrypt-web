@@ -31,7 +31,12 @@ const handlers: Handlers = {
       hidden: volume.hidden,
       kdf: volume.kdf,
       truncated: volume.truncated,
-      fileSystem: fileSystem && { type: fileSystem.type, label: fileSystem.label, rootId: nodes.push(fileSystem.root) - 1 },
+      fileSystem: fileSystem && {
+        type: fileSystem.type,
+        label: fileSystem.label,
+        rootId: nodes.push(fileSystem.root) - 1,
+        warning: fileSystem.warning,
+      },
       problem,
     };
   },
@@ -45,6 +50,7 @@ const handlers: Handlers = {
       size: node.size,
       modified: node.modified,
       hidden: node.hidden,
+      problem: node.problem,
     }));
   },
 
@@ -57,8 +63,8 @@ const handlers: Handlers = {
 async function describeUnsupported(source: VeraCryptVolume): Promise<string> {
   const name = await identifyUnsupported(source);
   return name
-    ? `Ce volume est formaté en ${name}. Seuls FAT et exFAT peuvent être parcourus ici.`
-    : 'Le système de fichiers de ce volume n’est pas reconnu. Seuls FAT et exFAT peuvent être parcourus ici.';
+    ? `Ce volume est formaté en ${name}. Seuls FAT, exFAT et NTFS peuvent être parcourus ici.`
+    : 'Le système de fichiers de ce volume n’est pas reconnu. Seuls FAT, exFAT et NTFS peuvent être parcourus ici.';
 }
 
 function post(message: Response, transfer: Transferable[] = []): void {

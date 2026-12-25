@@ -9,6 +9,8 @@ export interface Entry {
   size: number;
   modified: number | null;
   hidden: boolean;
+  /** Pourquoi le contenu ne peut pas être lu, ou `null`. */
+  problem: string | null;
 }
 
 export interface VolumeInfo {
@@ -17,7 +19,7 @@ export interface VolumeInfo {
   kdf: KdfName;
   truncated: boolean;
   /** `null` : système de fichiers non pris en charge, seul l'export brut est possible. */
-  fileSystem: { type: string; label: string; rootId: number } | null;
+  fileSystem: { type: string; label: string; rootId: number; warning: string | null } | null;
   /** Pourquoi le contenu ne peut pas être parcouru, quand `fileSystem` est `null`. */
   problem: string | null;
 }

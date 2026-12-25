@@ -39,6 +39,10 @@ suite('conteneurs VeraCrypt', { concurrency: 4 }, () => {
     await check(volume, /^exFAT$/, 'Coffre');
   });
 
+  test('SHA-512 et NTFS, détection automatique', async () => {
+    await check(await open(fixture('sha512-ntfs.hc'), { password: 'motdepasse' }), /^NTFS$/, 'Coffre');
+  });
+
   test('SHA-256, fichiers-clés et PIM', async () => {
     const options = { password: 'avec fichiers-clés', pim: 490, keyfiles };
     const volume = await open(fixture('sha256-keyfiles.hc'), options);

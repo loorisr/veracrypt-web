@@ -1,6 +1,6 @@
 import type { ByteSource } from '../source.ts';
-import { ClusterReader, corrupt } from './clusters.ts';
-import { type FileSystem, type FsNode, safeName } from './types.ts';
+import { type ClusterNode, ClusterReader, corrupt } from './clusters.ts';
+import { type FileSystem, safeName } from './types.ts';
 
 const ENTRY_SIZE = 32;
 const ATTR_HIDDEN = 0x02;
@@ -17,12 +17,13 @@ const CP850 =
 export class FatFileSystem implements FileSystem {
   readonly type: string;
   readonly label: string;
-  readonly root: FsNode;
+  readonly root: ClusterNode;
+  readonly warning = null;
   readonly #clusters: ClusterReader;
   /** FAT12/16 : la racine est une zone fixe, hors des clusters. */
   readonly #fixedRoot: { offset: number; size: number } | null;
 
-  private constructor(type: string, label: string, root: FsNode, clusters: ClusterReader, fixedRoot: { offset: number; size: number } | null) {
+  private constructor(type: string, label: string, root: ClusterNode, clusters: ClusterReader, fixedRoot: { offset: number; size: number } | null) {
     this.type = type;
     this.label = label;
     this.root = root;
@@ -83,8 +84,8 @@ export class FatFileSystem implements FileSystem {
     return new FatFileSystem(`FAT${fatBits}`, label, root, clusters, fixedRoot);
   }
 
-  async list(directory: FsNode): Promise<FsNode[]> {
-    const nodes: FsNode[] = [];
+  async list(directory: ClusterNode): Promise<ClusterNode[]> {
+    const nodes: ClusterNode[] = [];
     const longName = new LongNameCollector();
     for await (const entry of this.#entries(directory)) {
       const attributes = entry[11]!;
@@ -107,6 +108,7 @@ export class FatFileSystem implements FileSystem {
         size,
         modified: dosDate(view.getUint16(24, true), view.getUint16(22, true)),
         hidden: (attributes & (ATTR_HIDDEN | ATTR_SYSTEM)) !== 0,
+        problem: null,
         firstCluster: high * 65536 + view.getUint16(26, true),
         contiguous: false,
         validSize: size,
@@ -115,7 +117,7 @@ export class FatFileSystem implements FileSystem {
     return nodes;
   }
 
-  read(file: FsNode, offset: number, length: number): Promise<Uint8Array<ArrayBuffer>> {
+  read(file: ClusterNode, offset: number, length: number): Promise<Uint8Array<ArrayBuffer>> {
     return this.#clusters.readFile(file, offset, length);
   }
 
@@ -130,7 +132,7 @@ export class FatFileSystem implements FileSystem {
   }
 
   /** Entrées utilisées d'un répertoire, noms longs compris. */
-  async *#entries(directory: FsNode): AsyncGenerator<Uint8Array<ArrayBuffer>> {
+  async *#entries(directory: ClusterNode): AsyncGenerator<Uint8Array<ArrayBuffer>> {
     const blocks =
       this.#fixedRoot && directory.firstCluster === 0
         ? [await this.#clusters.metadata.read(this.#fixedRoot.offset, this.#fixedRoot.size)]
@@ -185,8 +187,8 @@ class LongNameCollector {
   }
 }
 
-function directoryNode(name: string, firstCluster: number): FsNode {
-  return { name, isDirectory: true, size: 0, modified: null, hidden: false, firstCluster, contiguous: false, validSize: 0 };
+function directoryNode(name: string, firstCluster: number): ClusterNode {
+  return { name, isDirectory: true, size: 0, modified: null, hidden: false, problem: null, firstCluster, contiguous: false, validSize: 0 };
 }
 
 function shortName(entry: Uint8Array): string {

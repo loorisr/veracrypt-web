@@ -1,6 +1,6 @@
 import type { ByteSource } from '../source.ts';
-import { ClusterReader, corrupt } from './clusters.ts';
-import { type FileSystem, type FsNode, safeName } from './types.ts';
+import { type ClusterNode, ClusterReader, corrupt } from './clusters.ts';
+import { decodeUtf16, type FileSystem, safeName } from './types.ts';
 
 const ENTRY_SIZE = 32;
 const TYPE_LABEL = 0x83;
@@ -15,10 +15,11 @@ const FLAG_NO_FAT_CHAIN = 0x02;
 export class ExFatFileSystem implements FileSystem {
   readonly type = 'exFAT';
   readonly label: string;
-  readonly root: FsNode;
+  readonly root: ClusterNode;
+  readonly warning = null;
   readonly #clusters: ClusterReader;
 
-  private constructor(label: string, root: FsNode, clusters: ClusterReader) {
+  private constructor(label: string, root: ClusterNode, clusters: ClusterReader) {
     this.label = label;
     this.root = root;
     this.#clusters = clusters;
@@ -45,12 +46,13 @@ export class ExFatFileSystem implements FileSystem {
       clusterSize: sectorSize * 2 ** clusterShift,
       clusterCount,
     });
-    const root: FsNode = {
+    const root: ClusterNode = {
       name: '',
       isDirectory: true,
       size: 0,
       modified: null,
       hidden: false,
+      problem: null,
       firstCluster: view.getUint32(96, true),
       contiguous: false,
       validSize: 0,
@@ -59,8 +61,8 @@ export class ExFatFileSystem implements FileSystem {
     return new ExFatFileSystem(label, root, clusters);
   }
 
-  async list(directory: FsNode): Promise<FsNode[]> {
-    const nodes: FsNode[] = [];
+  async list(directory: ClusterNode): Promise<ClusterNode[]> {
+    const nodes: ClusterNode[] = [];
     let set: Uint8Array[] = [];
     let expected = 0;
     for await (const entry of this.#entries(directory)) {
@@ -82,7 +84,7 @@ export class ExFatFileSystem implements FileSystem {
     return nodes;
   }
 
-  read(file: FsNode, offset: number, length: number): Promise<Uint8Array<ArrayBuffer>> {
+  read(file: ClusterNode, offset: number, length: number): Promise<Uint8Array<ArrayBuffer>> {
     return this.#clusters.readFile(file, offset, length);
   }
 
@@ -93,7 +95,7 @@ export class ExFatFileSystem implements FileSystem {
     return '';
   }
 
-  async *#entries(directory: FsNode): AsyncGenerator<Uint8Array<ArrayBuffer>> {
+  async *#entries(directory: ClusterNode): AsyncGenerator<Uint8Array<ArrayBuffer>> {
     // Seule la racine n'indique pas sa taille.
     const size = directory === this.root ? null : directory.size;
     for await (const block of this.#clusters.readDirectory(directory, size)) {
@@ -106,7 +108,7 @@ export class ExFatFileSystem implements FileSystem {
 }
 
 /** Un fichier exFAT est décrit par une entrée principale, une entrée de flux et ses entrées de nom. */
-function parseEntrySet(set: Uint8Array[]): FsNode | null {
+function parseEntrySet(set: Uint8Array[]): ClusterNode | null {
   const file = set[0]!;
   const stream = set[1];
   if (!stream || stream[0] !== TYPE_STREAM) return null;
@@ -127,6 +129,7 @@ function parseEntrySet(set: Uint8Array[]): FsNode | null {
     size,
     modified: exFatDate(fileView.getUint32(12, true), file[21]!, file[23]!),
     hidden: (attributes & (ATTR_HIDDEN | ATTR_SYSTEM)) !== 0,
+    problem: null,
     firstCluster: streamView.getUint32(20, true),
     contiguous: (stream[1]! & FLAG_NO_FAT_CHAIN) !== 0,
     validSize: Math.min(size, Number(streamView.getBigUint64(8, true))),
@@ -142,12 +145,6 @@ function checksum(set: Uint8Array[]): number {
     }
   });
   return sum;
-}
-
-function decodeUtf16(bytes: Uint8Array): string {
-  let text = '';
-  for (let i = 0; i + 1 < bytes.length; i += 2) text += String.fromCharCode(bytes[i]! | (bytes[i + 1]! << 8));
-  return text;
 }
 
 /** `offset` : décalage UTC par quarts d'heure sur 7 bits signés, valable si le bit 7 est à 1. */

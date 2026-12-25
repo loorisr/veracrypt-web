@@ -44,10 +44,11 @@ export function sha256(data: Uint8Array): string {
   return createHash('sha256').update(data).digest('hex');
 }
 
-/** Parcourt tout le volume : chemin → nœud (fichiers seulement). */
+/** Parcourt tout le volume : chemin → nœud (fichiers lisibles seulement). */
 export async function walk(fs: FileSystem, directory: FsNode = fs.root, prefix = ''): Promise<Map<string, FsNode>> {
   const files = new Map<string, FsNode>();
   for (const node of await fs.list(directory)) {
+    if (node.problem) continue;
     const path = prefix + node.name;
     if (node.isDirectory) for (const [key, value] of await walk(fs, node, `${path}/`)) files.set(key, value);
     else files.set(path, node);

@@ -10,6 +10,8 @@ Choisissez le conteneur, saisissez le mot de passe et ajoutez les fichiers-clés
 
 Un clic sur un fichier l'ouvre dans un nouvel onglet si le navigateur sait l'afficher (texte, PDF, image, audio, vidéo, jusqu'à 1 Gio), sinon le télécharge. L'icône de droite télécharge toujours le fichier, ou le dossier en ZIP.
 
+Un fichier que la page ne sait pas lire est affiché avec la raison. S'il se trouve dans un dossier téléchargé, le ZIP contient un fichier « Fichiers non inclus.txt » qui le signale.
+
 ## Ce qui est pris en charge
 
 | | Pris en charge | Non pris en charge |
@@ -18,7 +20,8 @@ Un clic sur un fichier l'ouvre dans un nouvel onglet si le navigateur sait l'aff
 | Dérivation de clé | SHA-512 (défaut de VeraCrypt), SHA-256, Argon2id, PIM | BLAKE2s, Whirlpool, Streebog |
 | Volumes | Conteneurs standards et cachés, en-tête de secours | Disque ou partition système, volumes TrueCrypt |
 | Fichiers-clés | Un ou plusieurs fichiers, avec ou sans mot de passe | Cartes à puce et jetons de sécurité, dossiers de fichiers-clés |
-| Systèmes de fichiers | FAT12/16/32, exFAT | NTFS, ext4, APFS, etc. : l'image déchiffrée peut être exportée |
+| Systèmes de fichiers | FAT12/16/32, exFAT, NTFS | ext4, APFS, etc. : l'image déchiffrée peut être exportée |
+| NTFS | Fichiers fragmentés, à trous ou compressés (LZNT1) | Fichiers EFS ou CompactOS, contenu des liens et jonctions, flux secondaires |
 
 Il faut un navigateur récent : Chrome ou Edge 123, Firefox 120, Safari 17.5, ou plus. Chrome et Edge sur ordinateur écrivent les téléchargements directement sur le disque. Les autres les gardent d'abord en mémoire, ce qui limite la taille des fichiers extraits.
 
@@ -52,9 +55,9 @@ Pour publier sur GitHub Pages, choisissez le dossier `/docs` de la branche dans 
 | Dossier | Contenu |
 |---|---|
 | `assembly/` | Argon2id en AssemblyScript (WebAssembly SIMD) |
-| `src/core/` | En-tête, dérivation de clé, XTS, fichiers-clés, FAT, exFAT, ZIP : sans dépendance au DOM |
+| `src/core/` | En-tête, dérivation de clé, XTS, fichiers-clés, FAT, exFAT, NTFS, ZIP : sans dépendance au DOM |
 | `src/worker.ts` | Worker qui détient les clés et lit le volume |
 | `src/ui/` | Interface |
-| `test/fixtures/` | Images et conteneurs de test, créés avec VeraCrypt 1.26.29 par `scripts/make-fixtures.sh` |
+| `test/fixtures/` | Images et conteneurs de test, créés avec VeraCrypt 1.26.29, mkntfs et ntfs-3g par `scripts/make-fixtures.sh` |
 
 Projet indépendant, sans lien avec les auteurs de VeraCrypt.

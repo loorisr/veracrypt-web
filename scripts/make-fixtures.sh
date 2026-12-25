@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Régénère test/fixtures avec le vrai VeraCrypt et les outils Linux habituels.
 # À lancer en root sur Linux, avec : veracrypt ≥ 1.26.29 (console), dosfstools, mtools,
-# exfatprogs, exfat-fuse. Les fixtures sont versionnées : ce script ne sert qu'à les refaire,
+# exfatprogs, exfat-fuse, ntfs-3g, attr. Les fixtures sont versionnées : ce script ne sert qu'à les refaire,
 # toutes ou seulement celles dont le nom est donné : scripts/make-fixtures.sh fat16 hidden
 set -euo pipefail
 export TZ=UTC LC_ALL=C.UTF-8 MTOOLS_SKIP_CHECK=1
@@ -45,6 +45,43 @@ fill_exfat() { # périphérique bloc, arborescence
   fusermount -u "$mnt"
 }
 
+# NTFS : même principe, avec en plus ce que seul ce format permet.
+fill_ntfs() { # image ou périphérique, arborescence
+  ntfs-3g -o compression "$1" "$mnt"
+  mkdir "$mnt/compressé"
+  setfattr -n system.ntfs_attrib_be -v 0x00000810 "$mnt/compressé" # hérité par les fichiers créés dedans
+  cp -r --sparse=always "$2"/* "$mnt"/
+  [[ -n $(ls -A "$mnt/compressé") ]] || rmdir "$mnt/compressé"
+  rm "$mnt/gros.bin"
+  local size offset=0 chunk=2048
+  size=$(stat -c %s "$2/gros.bin")
+  while ((offset < size)); do
+    tail -c +$((offset + 1)) "$2/gros.bin" | head -c $chunk >>"$mnt/gros.bin" || true
+    head -c $chunk /dev/zero >>"$mnt/entrelacé.tmp"
+    offset=$((offset + chunk))
+  done
+  rm "$mnt/entrelacé.tmp"
+  # Nom court « DOS » en plus du nom long, et second nom pour un même fichier.
+  setfattr -n system.ntfs_dos_name -v 'LISEZ-~1.TXT' "$mnt/Lisez-moi.txt"
+  # Ce que la page montre sans pouvoir l'ouvrir : lien symbolique, jonction, fichier CompactOS.
+  : >"$mnt/lien.txt"
+  reparse "$mnt/lien.txt" 0c0000a0 'documents\notice.pdf' 01000000
+  mkdir "$mnt/jonction"
+  reparse "$mnt/jonction" 030000a0 'C:\Données' ''
+  head -c 5000 /dev/zero >"$mnt/compact.exe"
+  setfattr -n system.ntfs_reparse_data -v 0x170000801000000001000000020000000100000000000000 "$mnt/compact.exe"
+  find "$mnt" -exec touch -h -d '2026-03-14 15:09:26' {} + 2>/dev/null || true
+  sync
+  fusermount -u "$mnt"
+}
+reparse() { # fichier, étiquette, cible, champ propre aux liens symboliques
+  local name length
+  name=$(printf %s "$3" | iconv -t UTF-16LE | od -An -v -tx1 | tr -d ' \n')
+  length=$(le16 $((${#name} / 2)))
+  setfattr -n system.ntfs_reparse_data -v "0x$2$(le16 $((8 + ${#4} / 2 + ${#name})))00000000$length$length$length$4$name$name" "$1"
+}
+le16() { printf '%02x%02x' $(($1 & 255)) $(($1 >> 8)); }
+
 # --- Images brutes (compressées) -------------------------------------------------------------
 
 raw() { # nom, taille, commande de formatage…
@@ -52,12 +89,14 @@ raw() { # nom, taille, commande de formatage…
   local name=$1 size=$2 image="$work/$1.img"
   shift 2
   truncate -s "$size" "$image"
-  "$@" "$image" >/dev/null
+  "$@" "$image" >/dev/null 2>&1
   if [[ $name == exfat ]]; then
     local loop
     loop=$(losetup --find --show "$image")
     fill_exfat "$loop" "$work/full"
     losetup -d "$loop"
+  elif [[ $name == ntfs ]]; then
+    fill_ntfs "$image" "$work/ntfs"
   else
     fill_fat "$image" "$work/full"
   fi
@@ -67,6 +106,7 @@ raw fat12 4M mkfs.fat -F 12 -s 4 -n 'DOUZE' -i 12121212
 raw fat16 16M mkfs.fat -F 16 -s 4 -n 'SEIZE' -i 16161616
 raw fat32 40M mkfs.fat -F 32 -s 1 -n 'TRENTE-DEUX' -i 32323232
 raw exfat 8M mkfs.exfat -c 4K -L 'Été exFAT'
+raw ntfs 10M mkntfs -F -c 1024 -L 'Été NTFS'
 
 # --- Conteneurs VeraCrypt --------------------------------------------------------------------
 
@@ -94,6 +134,7 @@ as_fat() { # mtools préfère un fichier : on vise celui que VeraCrypt expose de
   fill_fat "$volume" "$work/${tree:-small}"
 }
 as_exfat() { mkfs.exfat -b 64K -c 4K -L 'Coffre' "$1" >/dev/null && fill_exfat "$1" "$work/small"; }
+as_ntfs() { mkntfs -F -c 4096 -L 'Coffre' "$1" >/dev/null 2>&1 && fill_ntfs "$1" "$work/small"; }
 container() { # nom, taille, remplissage (ou « vide »), options communes à la création et au montage…
   wanted "$1" || return 0
   local file="$out/$1.hc" size=$2 action=$3
@@ -105,6 +146,7 @@ container() { # nom, taille, remplissage (ou « vide »), options communes à la
 keys="$out/cle-1.key,$out/cle-2.key"
 container sha512-fat 1M as_fat --hash=SHA-512 --password='motdepasse' --pim=0 -k ''
 container argon2id-exfat 2M as_exfat --hash=Argon2id --password='pässwörd €' --pim=0 -k ''
+container sha512-ntfs 3M as_ntfs --hash=SHA-512 --password='motdepasse' --pim=0 -k ''
 container sha256-keyfiles 1M as_fat --hash=SHA-256 --password='avec fichiers-clés' --pim=490 -k "$keys"
 # Sans mot de passe ; contient des fichiers à ouvrir dans un onglet, dont des documents piégés.
 tree=web container keyfile-only 512K as_fat --hash=SHA-512 --password='' --pim=0 -k "$out/cle-1.key"

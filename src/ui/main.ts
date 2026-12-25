@@ -22,6 +22,7 @@ interface Session {
 
 type SortKey = 'name' | 'size' | 'modified';
 
+const MISSING_REPORT = 'Fichiers non inclus.txt';
 const MAX_DEPTH = 100; // protège des répertoires en boucle dans un volume altéré
 
 let session: Session | null = null;
@@ -181,6 +182,7 @@ function showExplorer({ containerName, info }: Session): void {
 
   const warnings: string[] = [];
   if (info.truncated) warnings.push('Le fichier est plus court que le volume qu’il annonce : la copie est sans doute incomplète, et une partie des données sera illisible.');
+  if (fileSystem?.warning) warnings.push(fileSystem.warning);
   if (info.problem) warnings.push(`${info.problem} Vous pouvez exporter l’image déchiffrée et l’ouvrir avec un autre outil.`);
   $('volume-warning').textContent = warnings.join(' ');
   $('volume-warning').hidden = warnings.length === 0;
@@ -254,6 +256,7 @@ function renderEntries(): void {
 
 function renderEntry(entry: Entry): HTMLTableRowElement {
   const row = document.createElement('tr');
+  if (entry.problem) return renderUnreadable(row, entry, entry.problem);
   row.classList.toggle('folder', entry.isDirectory);
   row.classList.toggle('hidden-entry', entry.hidden);
 
@@ -279,6 +282,25 @@ function renderEntry(entry: Entry): HTMLTableRowElement {
   const action = row.insertCell();
   action.className = 'action';
   action.append(download);
+  return row;
+}
+
+/** Lien, fichier chiffré par Windows, etc. : on explique, sans rien proposer d'ouvrir. */
+function renderUnreadable(row: HTMLTableRowElement, entry: Entry, problem: string): HTMLTableRowElement {
+  row.className = 'unreadable';
+  const label = document.createElement('div');
+  const reason = document.createElement('small');
+  reason.textContent = problem;
+  label.append(entry.name, reason);
+  const cell = document.createElement('div');
+  cell.className = 'entry';
+  cell.append(icon('file'), label);
+  row.insertCell().append(cell);
+  row.insertCell().className = 'size';
+  const date = row.insertCell();
+  date.className = 'date';
+  date.textContent = formatDate(entry.modified);
+  row.insertCell().className = 'action';
   return row;
 }
 
@@ -318,6 +340,8 @@ async function openFile(entry: Entry): Promise<void> {
 interface Content {
   size: number;
   chunks: AsyncIterable<Uint8Array<ArrayBuffer>>;
+  /** À signaler une fois l'enregistrement terminé. */
+  remark?: string;
 }
 
 async function save(name: string, prepare: (signal: AbortSignal) => Promise<Content>): Promise<void> {
@@ -330,6 +354,7 @@ async function save(name: string, prepare: (signal: AbortSignal) => Promise<Cont
   const controller = new AbortController();
   transfer = controller;
   let failure: unknown = null;
+  let remark = '';
   try {
     const destination = await chooseDestination(name);
     if (!destination) return;
@@ -338,7 +363,8 @@ async function save(name: string, prepare: (signal: AbortSignal) => Promise<Cont
     $('transfer-cancel').textContent = 'Annuler';
     $('transfer').hidden = false;
     try {
-      const { size, chunks } = await prepare(controller.signal);
+      const content = await prepare(controller.signal);
+      const { size, chunks } = content;
       if (
         destination.buffered &&
         size > MEMORY_WARNING_SIZE &&
@@ -357,6 +383,7 @@ async function save(name: string, prepare: (signal: AbortSignal) => Promise<Cont
       }
       controller.signal.throwIfAborted();
       await destination.close();
+      remark = content.remark ?? '';
     } catch (error) {
       await destination.abort().catch(() => {});
       throw error;
@@ -365,10 +392,11 @@ async function save(name: string, prepare: (signal: AbortSignal) => Promise<Cont
     if (!isAbort(error)) failure = error;
   } finally {
     transfer = null;
-    $('transfer').hidden = failure === null;
-    if (failure) {
-      label.textContent = `Échec du téléchargement de « ${name} ». ${(failure as Error).message}`;
-      bar.value = 0;
+    const message = failure ? `Échec du téléchargement de « ${name} ». ${(failure as Error).message}` : remark;
+    $('transfer').hidden = !message;
+    if (message) {
+      label.textContent = message;
+      bar.value = failure ? 0 : 1;
       $('transfer-cancel').textContent = 'Fermer';
     }
   }
@@ -383,12 +411,17 @@ function downloadFolder(folder: Folder): Promise<void> {
   const { client } = session!;
   return save(`${folder.name}.zip`, async (signal) => {
     const files: { path: string; entry: Entry }[] = [];
+    const missing: string[] = [];
     let size = 0;
     const visit = async (id: number, prefix: string, depth: number): Promise<void> => {
       if (depth > MAX_DEPTH) throw new Error('Trop de dossiers imbriqués : le volume est sans doute endommagé.');
       for (const entry of await client.list(id)) {
         signal.throwIfAborted();
         const path = prefix + entry.name + (entry.isDirectory ? '/' : '');
+        if (entry.problem) {
+          missing.push(`${path} : ${entry.problem}`);
+          continue;
+        }
         files.push({ path, entry });
         size += entry.size;
         if (entry.isDirectory) await visit(entry.id, path, depth + 1);
@@ -401,8 +434,15 @@ function downloadFolder(folder: Folder): Promise<void> {
         const length = entry.isDirectory ? 0 : entry.size;
         yield { path, size: length, modified: entry.modified, data: client.stream(entry.id, length) };
       }
+      if (missing.length > 0) {
+        const report = new TextEncoder().encode(`${missing.join('\r\n')}\r\n`);
+        let path = MISSING_REPORT;
+        while (files.some((file) => file.path === path)) path = `_${path}`;
+        yield { path, size: report.length, modified: null, data: (async function* () { yield report; })() };
+      }
     }
-    return { size, chunks: zipStream(entries()) };
+    const remark = `« ${folder.name}.zip » est enregistré, mais ${missing.length === 1 ? '1 élément n’a pas pu être inclus' : `${missing.length} éléments n’ont pas pu être inclus`} : voir « ${MISSING_REPORT} » dans l’archive.`;
+    return { size, chunks: zipStream(entries()), ...(missing.length > 0 && { remark }) };
   });
 }
 

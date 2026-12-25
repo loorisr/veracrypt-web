@@ -15,4 +15,5 @@ export type ErrorCode =
   | 'invalid-option'
   | 'unsupported-volume'
   | 'truncated'
-  | 'corrupt-fs';
+  | 'corrupt-fs'
+  | 'unsupported-file';

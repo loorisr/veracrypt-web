@@ -2,6 +2,15 @@ import { ContainerError } from '../errors.ts';
 import { type ByteSource, CachedSource } from '../source.ts';
 import type { FsNode } from './types.ts';
 
+/** Fichier ou dossier FAT ou exFAT. */
+export interface ClusterNode extends FsNode {
+  readonly firstCluster: number;
+  /** exFAT : clusters contigus, sans chaîne dans la FAT. */
+  readonly contiguous: boolean;
+  /** exFAT : au-delà de cette longueur, le contenu n'a jamais été écrit et vaut zéro. */
+  readonly validSize: number;
+}
+
 export interface ClusterLayout {
   fatOffset: number;
   /** Nombre de bits d'une entrée de la FAT. */
@@ -30,7 +39,7 @@ export class ClusterReader {
   readonly metadata: CachedSource;
   readonly #source: ByteSource;
   readonly #layout: ClusterLayout;
-  readonly #extents = new WeakMap<FsNode, Promise<Extent[]>>();
+  readonly #extents = new WeakMap<ClusterNode, Promise<Extent[]>>();
 
   constructor(source: ByteSource, layout: ClusterLayout) {
     this.#source = source;
@@ -42,7 +51,7 @@ export class ClusterReader {
     }
   }
 
-  async readFile(file: FsNode, offset: number, length: number): Promise<Uint8Array<ArrayBuffer>> {
+  async readFile(file: ClusterNode, offset: number, length: number): Promise<Uint8Array<ArrayBuffer>> {
     if (offset < 0 || length < 0 || offset + length > file.size) throw new RangeError('Lecture hors du fichier');
     const out = new Uint8Array(length);
     const end = Math.min(offset + length, file.validSize);
@@ -68,7 +77,7 @@ export class ClusterReader {
   }
 
   /** Parcourt un répertoire cluster par cluster ; `size` est `null` quand elle n'est pas connue (FAT). */
-  async *readDirectory(directory: FsNode, size: number | null): AsyncGenerator<Uint8Array<ArrayBuffer>> {
+  async *readDirectory(directory: ClusterNode, size: number | null): AsyncGenerator<Uint8Array<ArrayBuffer>> {
     for (const extent of await this.#resolve(directory, size)) {
       for (let done = 0; done < extent.length; done += this.#layout.clusterSize) {
         yield this.metadata.read(extent.volumeOffset + done, this.#layout.clusterSize);
@@ -76,7 +85,7 @@ export class ClusterReader {
     }
   }
 
-  async #resolve(node: FsNode, size: number | null): Promise<Extent[]> {
+  async #resolve(node: ClusterNode, size: number | null): Promise<Extent[]> {
     const { clusterSize, clusterCount, heapOffset } = this.#layout;
     const maximum = size ?? Math.min(MAX_DIRECTORY_SIZE, clusterCount * clusterSize);
     const needed = Math.ceil(maximum / clusterSize);

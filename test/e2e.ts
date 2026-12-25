@@ -166,6 +166,30 @@ await Promise.all([
     assert.equal(await page.locator('#keyfile-list li').count(), 0);
   }),
 
+  scenario('NTFS : liens expliqués, et signalés dans le ZIP', async (page) => {
+    await unlock(page, 'sha512-ntfs.hc', 'motdepasse');
+    await page.waitForSelector('#entries tr');
+    assert.match((await page.textContent('#volume-summary'))!, /Coffre · NTFS · .*SHA-512/);
+    assert.equal(await page.isVisible('#volume-warning'), false);
+    assert.equal(await row(page, 'lien.txt').locator('small').textContent(), 'Lien symbolique vers documents\\notice.pdf');
+    assert.equal(await row(page, 'lien.txt').locator('button').count(), 0);
+    await shot(page, 'ntfs');
+    const text = await openTab(page, 'Lisez-moi.txt');
+    await until(text, 'document.body.innerText.includes("Accents : éàüç — euro : €")');
+
+    const zip = await download(page, () => page.click('#download-folder'));
+    await until(page, 'document.getElementById("transfer-label").textContent.includes("3 éléments n’ont pas pu être inclus")');
+    await shot(page, 'ntfs-zip');
+    const target = join(temporary, 'zip-ntfs');
+    execFileSync('unzip', ['-q', zip.path, '-d', target], { env: { ...process.env, LC_ALL: 'C.UTF-8' } });
+    for (const [path, { sha256: expected }] of Object.entries(small)) assert.equal(sha256(readFileSync(join(target, path))), expected, path);
+    const report = readFileSync(join(target, 'Fichiers non inclus.txt'), 'utf8').trim().split('\r\n').sort();
+    assert.equal(report.length, 3);
+    assert.match(report[0]!, /^compact\.exe : Compressé par Windows avec CompactOS/);
+    await page.click('#transfer-cancel');
+    assert.equal(await page.isVisible('#transfer'), false);
+  }),
+
   scenario('onglet bloqué par le navigateur', async (page) => {
     await unlock(page, 'sha512-fat.hc', 'motdepasse');
     await page.waitForSelector('#entries tr');
